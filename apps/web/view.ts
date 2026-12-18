@@ -10,20 +10,24 @@ export const template = `
       </svg>AETHER
       <button class="icon" title="Collapse sidebar" (click)="sidebar=false"><ae-icon name="panel"/></button>
     </div>
-    <button class="new" title="New chat" (click)="newChat()" [disabled]="running">
+    <button class="new" title="New chat" (click)="newChat()" [disabled]="locked">
       <ae-icon name="plus"/>New chat <kbd>Alt N</kbd>
     </button>
     <label class="search"><ae-icon name="search"/><input type="search" placeholder="Search chats" aria-label="Search chats"
-      [value]="query" (input)="query=$any($event.target).value"></label>
-    <h2>This session</h2>
+      maxlength="200" [value]="query" (input)="search($any($event.target).value)"></label>
+    <h2>Conversations</h2>
+    @if (historyError) { <button (click)="loadHistory()">{{historyError}} · Retry</button> }
     <div class="history">
       @for (chat of filtered; track chat) {
         <div class="row" [class.selected]="chat===current">
-          <button [disabled]="running" (click)="select(chat)" [attr.aria-current]="chat===current">
-            <ae-icon name="chat"/><span>{{chat.messages[0]?.content || 'New chat'}}</span>
+          <button [disabled]="locked" (click)="select(chat)" [attr.aria-current]="chat===current">
+            <ae-icon name="chat"/><span>{{chat.title || chat.messages[0]?.content || chat.draft || 'New chat'}}</span>
           </button>
-          @if (chat.messages.length || chat.draft) {
-            <button title="Delete chat" class="icon remove" [disabled]="running" (click)="target=chat; confirm.showModal()"><ae-icon name="trash"/></button>
+          @if (chat.id) {
+            <button title="Rename chat" class="icon remove" [disabled]="locked" (click)="target=chat;renameText=chat.title || '';edit.showModal()"><ae-icon name="pen"/></button>
+          }
+          @if (chat.id || chat.messages.length || chat.draft) {
+            <button title="Delete chat" class="icon remove" [disabled]="locked" (click)="target=chat; confirm.showModal()"><ae-icon name="trash"/></button>
           }
         </div>
       } @empty { <p>No matching chats</p> }
@@ -37,7 +41,7 @@ export const template = `
           <span>Free RAM <b>{{(s.metrics.free_mb/1024).toFixed(1)}} GiB</b></span>
         }
       </button>
-      <div class="privacy"><ae-icon name="lock"/>Cleared on reload</div>
+      <div class="privacy"><ae-icon name="lock"/>{{current.temporary ? 'Temporary chat' : 'Local history'}}</div>
     </div>
   </nav>
   <main>
@@ -45,11 +49,14 @@ export const template = `
       @if (!sidebar) { <button class="icon" title="Open sidebar" (click)="sidebar=true"><ae-icon name="panel"/></button> }
       <button class="model" (click)="system.showModal()"><ae-icon name="chip"/>{{status?.model || 'Connecting'}}<ae-icon name="down"/></button>
       <div class="tools">
+        @if (messages.length) {
+          <button class="icon" title="Export chat as JSON" [disabled]="locked" (click)="exportChat()"><ae-icon name="export"/></button>
+        }
         <button title="System status" (click)="system.showModal()" class="status">
           <i [class.online]="status?.state==='ready'"></i>{{status?.state==='ready' ? 'Local' : status?.state || 'Checking'}}
         </button>
         <button class="icon" [title]="light ? 'Dark theme' : 'Light theme'" (click)="light=!light"><ae-icon [name]="light?'moon':'sun'"/></button>
-        @if (!sidebar) { <button class="icon" title="New chat" [disabled]="running" (click)="newChat()"><ae-icon name="plus"/></button> }
+        @if (!sidebar) { <button class="icon" title="New chat" [disabled]="locked" (click)="newChat()"><ae-icon name="plus"/></button> }
       </div>
     </header>
     <div class="workspace" [class.empty]="!messages.length">
@@ -66,7 +73,7 @@ export const template = `
             <div class="you">{{item.content}}</div>
           } @else {
             <div class="assistant">
-              <strong class="name"><ae-icon name="star"/>AETHER</strong>
+              <strong class="name"><ae-icon name="star"/>AETHER · {{item.mode}}</strong>
               @if (item.content) {
                 <div class="answer" [innerHTML]="item.html"></div>
               } @else { <span role="status" class="progress">{{progress}}</span> }
@@ -84,18 +91,26 @@ export const template = `
       </section>
       <footer>
         @if (error || notice) { <p class="notice" role="status">{{error || notice}}</p> }
+        <div class="retention">
+          @if (!messages.length) {
+            <label><input type="checkbox" [checked]="current.temporary" (change)="current.temporary=$any($event.target).checked"> Temporary chat</label>
+          }
+          <span>{{current.temporary ? 'Cleared on reload' : syncing ? 'Syncing locally…' : 'Saves completed chats locally'}}</span>
+        </div>
         <div class="box">
           <textarea #input rows="2" maxlength="4000" placeholder="Message AETHER…" aria-label="Message"
             [value]="current.draft" (input)="current.draft=input.value"
             (keydown.enter)="enter($event)"></textarea>
           <div class="controls">
-            <span class="mode"><ae-icon name="pulse"/>{{status?.metrics?.mode || 'Waiting'}}</span>
+            <select aria-label="Thinking mode" [disabled]="locked" (change)="current.mode=$any($event.target).value">
+              @for (mode of modes; track mode) { <option [value]="mode" [selected]="mode===current.mode">{{mode}}</option> }
+            </select>
             @if (status?.loaded; as m) { <small>{{m.vram_mb ? (m.vram_mb>=m.size_mb?'GPU':'CPU + GPU'):'CPU'}}</small> }
             <span class="hint">Shift + Enter for a new line</span>
-            @if (running) {
+            @if (running && !syncing) {
               <button class="send" title="Stop generation" (click)="controller.abort()"><ae-icon name="stop"/></button>
             } @else {
-              <button class="send" title="Send message" [disabled]="!!notice || !current.draft.trim()" (click)="send()"><ae-icon name="send"/></button>
+              <button class="send" title="Send message" [disabled]="locked || !!notice || !current.draft.trim()" (click)="send()"><ae-icon name="send"/></button>
             }
           </div>
         </div>
@@ -123,9 +138,17 @@ export const template = `
       <small>Requires {{s.metrics.min_mb}} MiB free and CPU below {{s.metrics.max_cpu}}%. Configure the model and limits in .env.</small>
     } @else { <p>Monitoring unavailable</p> }
   </dialog>
+  <dialog #edit>
+    <form (submit)="$event.preventDefault();rename();edit.close()">
+      <div class="title">Rename chat</div>
+      <input aria-label="Chat title" maxlength="100" [value]="renameText" (input)="renameText=$any($event.target).value" required>
+      <button type="button" (click)="edit.close()">Cancel</button>
+      <button type="submit" [disabled]="!renameText.trim()">Save</button>
+    </form>
+  </dialog>
   <dialog #confirm>
     <div class="title">Delete this chat?</div>
-    <p>Its messages and draft will be lost.</p>
+    <p>This removes its local history and draft. You cannot undo this.</p>
     <button (click)="confirm.close()">Cancel</button>
     <button class="danger" (click)="remove();confirm.close()">Delete</button>
   </dialog>

@@ -20,12 +20,15 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 FROM base AS checks
 RUN pip install ruff mypy pytest
+COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
 COPY --from=web /web/public public
-RUN ruff check && mypy --strict main.py && pytest -q
+RUN ruff check && mypy --strict main.py history.py && pytest -q
 
 FROM base
+COPY apps/api/migrations migrations
+COPY --chmod=0644 apps/api/history.py .
 COPY --chmod=0644 apps/api/main.py .
 COPY --from=web /web/public public
 USER 65534
-CMD ["uvicorn","main:app","--host","0.0.0.0","--no-access-log"]
+CMD ["sh","-ec","python -c 'from history import migrate; migrate()' && exec uvicorn main:app --host 0.0.0.0 --no-access-log"]

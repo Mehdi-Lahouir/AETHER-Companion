@@ -5,8 +5,23 @@ x-service: &service
     driver: local
     options: {max-size: "5m", max-file: "2"}
 services:
+  db:
+    <<: *service
+    build: infrastructure/database
+    network_mode: none
+    mem_limit: 384m
+    volumes:
+      - history:/var/lib/postgresql/data
+      - socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "test \"$$(cat /proc/1/comm)\" = postgres && gosu nobody psql -d companion -Atc 'SELECT 1'"]
+      interval: 10s
+      start_interval: 2s
+      start_period: 30s
+      timeout: 5s
   app:
     <<: *service
+    volumes: [socket:/var/run/postgresql:ro]
     mem_limit: 512m
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
@@ -19,6 +34,7 @@ services:
     environment:
       MODEL: ${MODEL:-qwen3:4b}
     depends_on:
+      db: {condition: service_healthy}
       governor: {condition: service_healthy}
       ollama: {condition: service_healthy}
     networks: [local, browser]
@@ -66,6 +82,8 @@ services:
         for i in 1 2 3 4 5; do ollama list && break; sleep 1; done
         ollama pull "$$MODEL"
 volumes:
+  history:
+  socket:
   models:
 networks:
   local:

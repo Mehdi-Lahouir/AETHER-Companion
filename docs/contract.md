@@ -4,7 +4,25 @@ GET /api/health returns API liveness. GET /api/status reports the configured mod
 
 POST /api/chat requires application/json and X-Aether set to local. Example request
 
-    {"messages":[{"role":"user","content":"Hello"}]}
+    {"messages":[{"role":"user","content":"Hello"}],"mode":"think"}
+
+Mode defaults to think. Other values are challenge, decide, plan and create. The adapter reserves room for generation by dropping older pairs using a UTF-8 byte estimate. This is a heuristic. Token counts depend on the language and tokenizer.
+
+## Local history
+
+All routes below require the same X-Aether header, including reads. The base path is `/api/v1/conversations`. Responses disable caching.
+
+| Method and suffix | Behavior |
+| --- | --- |
+| GET base | Summaries ordered by latest update |
+| POST /search | Case-insensitive literal title and message search with a query field up to 200 characters |
+| GET /{id} | Summary with ordered messages |
+| POST base | Create a conversation from prompt, answer, mode and revision 0 |
+| POST /{id}/turns | Append the same fields with the current revision. Set replace to true to regenerate the last matching prompt |
+| PATCH /{id} | Rename using title and revision |
+| DELETE /{id} | Delete using a JSON body containing revision |
+
+Saved summaries contain id, title, revision and updated_at. Each successful edit increments revision. Stale edits return 409, missing chats return 404 and unavailable storage returns 503. Temporary chats skip writes. The JSON export contains format, title and messages, excluding drafts and rendered HTML.
 
 Send 1–24 messages with roles user or assistant and up to 12,000 characters each. End with a nonblank user message. The UI sends up to five prior exchanges. The model context window may truncate long requests.
 

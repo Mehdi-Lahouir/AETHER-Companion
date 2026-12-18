@@ -15,8 +15,24 @@ const markdown = new MarkdownIt({
   }
 }).disable(['image','link','autolink']);
 
-type Chat = {messages: Message[]; draft: string};
-type Message = { role: 'user' | 'assistant'; content: string; html?: string };
+type Summary = {id:string; title:string; revision:number};
+type Chat = Partial<Summary> & {
+  messages: Message[]; draft:string; mode:string; temporary:boolean;
+};
+function blankChat(): Chat {
+  return {messages:[],draft:'',mode:'think',temporary:false};
+}
+async function historyRequest<T>(path='', method='GET', data?:object): Promise<T> {
+  const result = await fetch('/api/v1/conversations'+path, {
+    method, headers:{'X-Aether':'local','Content-Type':'application/json'},
+    body: data ? JSON.stringify(data) : undefined, cache:'no-store'
+  });
+  if (!result.ok) throw Error(result.status===409 || result.status===404
+    ? 'Chat changed in another tab. Reload before editing it.'
+    : 'History unavailable. Check the database and try again.');
+  return result.json();
+}
+type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string };
 type Status = {
   model: string;
   state: 'ready' | 'missing' | 'offline';
@@ -45,7 +61,65 @@ class Companion implements OnDestroy {
   sidebar = !this.narrow.matches;
   light = false;
   query = '';
-  current: Chat = {messages:[],draft:''};
+  current = blankChat();
+  modes = ['think','challenge','decide','plan','create'];
+  matches = new Set<string>();
+  searching = 0;
+  syncing = false;
+  renameText = '';
+  historyError = '';
+  get locked() { return this.running || this.syncing; }
+  async loadHistory() {
+    try {
+      const rows = await historyRequest<Summary[]>();
+      const existing = new Set(this.chats.map(c=>c.id));
+      for (const row of rows) {
+        if (!existing.has(row.id)) this.chats.push({...blankChat(), ...row});
+      }
+      this.historyError = '';
+    } catch { this.historyError = 'History offline'; }
+    this.change.markForCheck();
+  }
+  exportChat() {
+    if (this.locked || !this.messages.length) return;
+    const data = {
+      format:'aether-chat-v1',
+      title:this.current.title || this.messages[0].content.slice(0,80),
+      messages:this.messages.map(({role,content,mode})=>({role,content,mode}))
+    };
+    const a=document.createElement('a');
+    a.download='aether-chat-'+new Date().toISOString().slice(0,10)+'.json';
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  }
+  search(value:string) {
+    this.query=value;
+    this.matches.clear();
+    clearTimeout(this.searching);
+    if (!value.trim()) return;
+    this.searching=window.setTimeout(async()=>{
+      try {
+        const rows=await historyRequest<Summary[]>('/search','POST',{query:value});
+        if(this.query===value) this.matches = new Set(rows.map(r=>r.id));
+      } catch { this.historyError='Search unavailable'; }
+      this.change.markForCheck();
+    },250);
+  }
+  async rename() {
+    const chat=this.target;
+    if (!chat?.id || !this.renameText.trim() || this.locked) return;
+    this.syncing=true;
+    try {
+      const saved=await historyRequest<Summary>('/'+chat.id,'PATCH',{
+        revision:chat.revision,title:this.renameText.trim()
+      });
+      Object.assign(chat,saved);
+      this.target=undefined;
+      this.error='';
+    } catch(e) { this.error=String(e); }
+    finally { this.syncing=false; this.change.markForCheck(); }
+  }
   chats = [this.current];
   target?: Chat;
   copied?: Message;
@@ -54,12 +128,23 @@ class Companion implements OnDestroy {
   get messages() { return this.current.messages; }
   get filtered() {
     const q = this.query.trim().toLowerCase();
-    return this.chats.filter(c => !q || c.messages.some(m=>m.content.toLowerCase().includes(q)));
+    return this.chats.filter(c => !q || (c.id && this.matches.has(c.id)) ||
+      c.title?.toLowerCase().includes(q) || c.messages.some(m=>m.content.toLowerCase().includes(q)));
   }
   closeMobile() { if (this.narrow.matches) this.sidebar=false; }
   focus() { requestAnimationFrame(()=>this.input.nativeElement.focus()); }
-  select(chat: Chat) {
-    if (this.running) return;
+  async select(chat: Chat) {
+    if (this.locked) return;
+    if (chat.id && !chat.messages.length) {
+      this.syncing=true;
+      try {
+        const saved=await historyRequest<Summary & {messages:Message[]}>('/'+chat.id);
+        for (const m of saved.messages) if (m.role==='assistant') m.html=markdown.render(m.content);
+        Object.assign(chat,saved);
+        chat.mode=chat.messages.at(-1)?.mode || 'think';
+      } catch(e) { this.error=String(e); return; }
+      finally { this.syncing=false; this.change.markForCheck(); }
+    }
     this.current = chat;
     this.error = '';
     this.closeMobile();
@@ -67,18 +152,25 @@ class Companion implements OnDestroy {
     requestAnimationFrame(()=>this.thread.nativeElement.scrollTop=this.thread.nativeElement.scrollHeight);
   }
   newChat() {
-    if (this.running) return;
+    if (this.locked) return;
     this.query = '';
-    const blank = this.chats.find(c=>!c.messages.length && !c.draft);
-    if (!blank) this.chats.unshift({messages:[],draft:''});
+    const blank = this.chats.find(c=>!c.id && !c.messages.length && !c.draft);
+    if (!blank) this.chats.unshift(blankChat());
     this.select(blank || this.chats[0]);
     this.focus();
   }
-  remove() {
-    if (!this.target || this.running) return;
+  async remove() {
+    if (!this.target || this.locked) return;
+    if (this.target.id) {
+      this.syncing=true;
+      try {
+        await historyRequest('/'+this.target.id,'DELETE',{revision:this.target.revision});
+      } catch(e) { this.error=String(e); return; }
+      finally { this.syncing=false; this.change.markForCheck(); }
+    }
     this.chats = this.chats.filter(c=>c!==this.target);
     if (!this.chats.length) this.newChat();
-    else if (this.current===this.target) this.select(this.chats[0]);
+    else if (this.current===this.target) this.newChat();
     this.target = undefined;
     this.query = '';
   }
@@ -106,7 +198,7 @@ class Companion implements OnDestroy {
   timer = setInterval(() => this.refresh(), 5000);
 
   change = inject(ChangeDetectorRef);
-  constructor() { void this.refresh(); }
+  constructor() { void this.refresh(); void this.loadHistory(); }
   ngOnDestroy() { clearInterval(this.timer); this.controller.abort(); }
 
   get notice() {
@@ -137,7 +229,7 @@ class Companion implements OnDestroy {
   async send(retry=false) {
     const thread = this.thread.nativeElement;
     const content = retry ? this.messages.at(-2)!.content : this.current.draft.trim();
-    if (!content || this.running || this.notice) return;
+    if (!content || this.locked || this.notice) return;
     this.error = '';
     this.running = true;
     this.progress = 'Requesting generation…';
@@ -145,8 +237,9 @@ class Companion implements OnDestroy {
     const previous = retry ? this.messages.splice(-2) : [];
     if (!retry) this.current.draft = '';
     this.follow = true;
-    const reply: Message = {role:'assistant', content:''};
-    this.messages.push({role:'user', content}, reply);
+    const chat=this.current;
+    const reply: Message = {role:'assistant', content:'', mode:chat.mode};
+    this.messages.push({role:'user', content, mode:chat.mode}, reply);
     const scroll = () => {
       this.change.markForCheck();
       requestAnimationFrame(() => { if(this.follow) thread.scrollTop = thread.scrollHeight; });
@@ -156,7 +249,7 @@ class Companion implements OnDestroy {
       const r = await fetch('/api/chat', {
         method:'POST', signal:this.controller.signal,
         headers:{'Content-Type':'application/json','X-Aether':'local'},
-        body: JSON.stringify({messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content}))})
+        body: JSON.stringify({mode:chat.mode,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
       });
       if (!r.ok || !r.body) throw Error('Request declined. Check model and resource availability.');
       this.progress = 'Generating…';
@@ -181,6 +274,27 @@ class Companion implements OnDestroy {
             if (!reply.content) throw Error('No answer received.');
             reply.html = markdown.render(reply.content);
             scroll();
+            if (!chat.temporary) {
+              this.syncing=true;
+              try {
+                const saved=await historyRequest<Summary>(chat.id ? '/'+chat.id+'/turns':'','POST',{
+                  prompt:content,answer:reply.content,mode:chat.mode,
+                  replace:retry,revision:chat.revision ?? 0
+                });
+                Object.assign(chat,saved);
+                this.chats=[chat,...this.chats.filter(c=>c!==chat)];
+              } catch(e) {
+                this.error='Reply was not saved. '+String(e);
+                if (retry) this.messages.splice(-2,2,...previous);
+                else {
+                  const original=chat.title;
+                  chat.title=(original || content.slice(0,60))+' (unsaved)';
+                  chat.temporary=true;
+                  if(chat.id) this.chats.push({...blankChat(),id:chat.id,title:original,revision:chat.revision});
+                  chat.id=undefined;
+                }
+              } finally { this.syncing=false; }
+            }
             return;
           }
           reply.content += event.delta;
@@ -193,7 +307,7 @@ class Companion implements OnDestroy {
     } catch (e) {
       if (reply.content) reply.html = markdown.render(reply.content);
       this.error = this.controller.signal.aborted ? 'Stopped' : String(e);
-      if (retry || !reply.content) {
+      if (retry || !reply.content || !this.current.temporary) {
         this.messages.splice(-2,2,...previous);
         if (!retry && !this.current.draft) this.current.draft = content;
       }

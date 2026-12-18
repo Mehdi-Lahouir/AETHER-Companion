@@ -1,9 +1,11 @@
 import asyncio
+from typing import get_args
 from unittest.mock import AsyncMock
 
 from fastapi.testclient import TestClient
 
 import main
+from history import Mode
 
 client = TestClient(main.app)
 body = {"messages": [{"role": "user", "content": "hello"}]}
@@ -57,3 +59,22 @@ def test_queue_rechecks_pressure_and_releases_on_disconnect(monkeypatch):
         assert not main.slot.locked()
 
     asyncio.run(scenario())
+
+
+def test_modes_and_context_budget():
+    assert set(main.STRATEGIES) == set(get_args(Mode))
+    for mode, instruction in main.STRATEGIES.items():
+        chat = main.Chat.model_validate({**body, "mode": mode})
+        system, prompt = main.context(chat)
+        assert system["role"] == "system" and instruction in system["content"]
+        assert prompt == body["messages"][0]
+    chat = main.Chat.model_validate(body)
+    assert chat.mode == "think"
+    invalid = client.post("/api/chat", json={**body, "mode": "execute"}, headers=headers)
+    assert invalid.status_code == 422
+    pair = [main.Message(role="user", content="why"), main.Message(role="assistant", content="ok")]
+    chat.messages = pair * 9 + chat.messages
+    assert len(main.context(chat)) == 12
+    chat.messages[-2] = main.Message(role="assistant", content="語" * 2000)
+    assert len(main.context(chat)) == 2
+    assert main.context(chat)[-1]["content"] == "hello"

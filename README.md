@@ -11,16 +11,30 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 
 </div>
 
-![AETHER Companion in dark mode with local Qwen3 chat, a session sidebar and live resource readings](docs/companion.png)
+![AETHER Companion in dark mode with local Qwen3 chat, a conversation sidebar and live resource readings](docs/companion.png)
 
-**Early preview** · Chat works today without a cloud account or AI API key. Conversations and drafts live in the current browser tab. **Reloading or closing the tab clears them.**
+**Early preview** · Chat works today without a cloud account or AI API key. Completed chats now save locally by default. **Select Temporary chat before sending your first message** to keep a conversation out of saved history.
 
 ## What you can do
 
 - **Think through a choice.** Ask for trade-offs, challenge assumptions or turn a goal into a plan. The four prompt shortcuts are editable before sending.
-- **Work across conversations.** Search messages in this tab, switch between drafts, copy answers and regenerate the latest reply. Markdown and syntax highlighting are built in.
+- **Work across conversations.** Search saved titles and messages, rename or delete chats, export a conversation as JSON and regenerate the latest reply. Markdown and syntax highlighting are built in.
 - **See what your computer is doing.** Open the model name or status indicator to check CPU, free memory, model placement and queue activity.
 - **Choose a resource budget.** The Rust Resource Governor checks capacity before generation. One request runs at a time and one more can wait up to 90 seconds.
+
+### Conversation modes
+
+Use the selector beside the send button to change how AETHER answers the next message.
+
+| Mode | Try asking |
+| --- | --- |
+| Think | Why did my estimate miss the deadline? |
+| Challenge | What could invalidate my assumption that customers will pay monthly? |
+| Decide | Compare these two apartments against my budget and commute. |
+| Plan | Turn this weekend project into three milestones. |
+| Create | Draft three opening lines for a short story. |
+
+The modes guide one local model through instructions. AETHER can use up to five recent exchanges from the open conversation. Saved history is separate from long-term memory across chats.
 
 ## Quick start
 
@@ -70,10 +84,12 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 
 | Data | Where it goes |
 | --- | --- |
-| Messages and drafts | The browser keeps them in memory. Sending a prompt passes recent conversation context through the local API to Ollama. |
+| Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
 | Personal files | The default runtime mounts no personal folders. AETHER cannot search, move or delete files on your laptop. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
+
+**History is shared by everyone who can use this local app.** PostgreSQL listens on a private Unix socket with no TCP port. Its database lives in the `history` Docker volume without application-level encryption. Anyone with sufficient Docker access can read it. Use the export button in a conversation to download a plain JSON copy. Deleting a conversation removes its database rows, but copies already open in other tabs and exported files can remain. Avoid `docker compose down -v` unless you intend to erase project volumes, including history and models.
 
 Only the app publishes a host port, bound to `127.0.0.1:5781`. Ollama and the Governor run on an internal Docker network. The app has network connectivity. The interface disables embedded HTML, active links and external images in replies.
 
@@ -127,6 +143,7 @@ To change models, stop the stack with `docker compose down`, update `MODEL` in `
 ```mermaid
 flowchart LR
     UI["Angular chat"] --> API["FastAPI"]
+    API -->|Unix socket| DB[("PostgreSQL history")]
     API -->|Check capacity| G["Rust Resource Governor"]
     API -->|Approved inference| O["Ollama"]
     O --> V[("Local model volume")]
@@ -134,7 +151,7 @@ flowchart LR
 
 The app container serves both the Angular bundle and the API. Start with the [architecture decisions](docs/architecture/decisions.md), [HTTP and streaming contract](docs/contract.md) or [milestone acceptance criteria](docs/plan.md).
 
-Run the checks from the repository root with the app running. The browser suite uses simulated status and chat responses at desktop and mobile widths. Send a real prompt separately to verify inference.
+Run the checks from the repository root with the app running. The browser suite uses simulated status and model responses with a real PostgreSQL database at desktop and mobile widths. It creates and removes uniquely named test chats. Send a real prompt separately to verify inference.
 
 ```sh
 docker compose config --quiet
@@ -148,7 +165,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-The next milestone is local conversation storage with PostgreSQL. Later work includes reasoning modes, user-controlled memory, document search with citations and permission-based file organization. These features are still planned.
+The next milestone is user-controlled memory. Later work includes document search with citations and permission-based file organization. These features are still planned.
 
 ## Licensing
 

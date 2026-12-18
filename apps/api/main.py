@@ -11,7 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from history import Mode, router
+
 app = FastAPI()
+app.include_router(router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 model = os.getenv("MODEL", "qwen3:4b")
 runtime = "http://ollama:11434/api"
@@ -37,6 +40,40 @@ class Message(BaseModel):
 
 class Chat(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=24)
+    mode: Mode = "think"
+
+
+STRATEGIES = {
+    "think": "Give a direct answer. Explain the main reasons and flag important uncertainty.",
+    "challenge": (
+        "Identify the specific assumption in the user's claim. Explain how it could fail "
+        "in their stated situation and suggest a practical, non-leading test. "
+        "Stay within the information given. Never invent a product, statistic or user preference."
+    ),
+    "decide": "Compare options against explicit criteria, weigh trade-offs and recommend a choice.",
+    "plan": "Break the goal into ordered steps with milestones and a concrete first action.",
+    "create": "Produce original work in the requested format. Offer distinct ideas when useful.",
+}
+
+
+def context(chat: Chat) -> list[dict[str, str]]:
+    system = (
+        "You are AETHER, a local assistant. Follow the user's requested language and format. "
+        "Do not append word counts unless requested. " + STRATEGIES[chat.mode]
+    )
+    latest = chat.messages[-1]
+    # Reserve room for generation. Approximate the token cost using UTF-8 bytes.
+    remaining = 5200 - len(latest.content.encode()) - len(system.encode())
+    start = len(chat.messages) - 1
+    while start >= 2 and len(chat.messages) - start < 11:
+        pair = chat.messages[start - 2:start]
+        remaining -= sum(len(m.content.encode()) + 64 for m in pair)
+        if remaining < 0 or [m.role for m in pair] != ["user", "assistant"]:
+            break
+        start -= 2
+    return [{"role": "system", "content": system}] + [
+        {"role": m.role, "content": m.content} for m in chat.messages[start:]
+    ]
 
 
 async def metrics() -> Metrics:
@@ -85,7 +122,7 @@ class Ollama:
     async def generate(self, chat: Chat, keep: int) -> AsyncIterator[str]:
         payload = {
             "model": model, "stream": True, "keep_alive": f"{keep}s",
-            "options": {"num_ctx": 4096, "num_predict": 2048}, **chat.model_dump(),
+            "options": {"num_ctx": 4096, "num_predict": 2048}, "messages": context(chat),
         }
         if model.startswith("qwen3:"):
             payload["think"] = True
