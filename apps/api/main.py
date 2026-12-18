@@ -1,0 +1,170 @@
+import asyncio
+import json
+import os
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Literal, Protocol
+
+import httpx
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+app = FastAPI()
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+model = os.getenv("MODEL", "qwen3:4b")
+runtime = "http://ollama:11434/api"
+slot = asyncio.Lock()
+waiting = asyncio.Lock()
+
+
+class Metrics(BaseModel):
+    model_config = ConfigDict(strict=True)
+    cpu: int
+    free_mb: int
+    min_mb: int
+    max_cpu: int
+    allowed: bool
+    mode: Literal["eco", "balanced", "performance"]
+    keep_seconds: int = Field(ge=0, le=300)
+
+
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
+
+
+class Chat(BaseModel):
+    messages: list[Message] = Field(min_length=1, max_length=24)
+
+
+async def metrics() -> Metrics:
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            response = await client.get("http://governor:9000/status")
+            return Metrics.model_validate(response.raise_for_status().json())
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Resource monitoring unavailable")
+
+
+@app.get("/api/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/api/status")
+async def status() -> dict[str, object]:
+    state = "offline"
+    loaded = None
+    try:
+        async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
+            response = await client.get(f"{runtime}/tags")
+            names = [m["name"] for m in response.raise_for_status().json()["models"]]
+            state = "ready" if model in names else "missing"
+            running = await client.get(f"{runtime}/ps")
+            for entry in running.raise_for_status().json()["models"]:
+                if entry["name"] == model:
+                    loaded = {
+                        "size_mb": entry["size"] // 1048576,
+                        "vram_mb": entry["size_vram"] // 1048576,
+                    }
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        pass
+    return {
+        "model": model, "state": state, "loaded": loaded,
+        "metrics": await metrics(), "busy": slot.locked(), "queued": waiting.locked(),
+    }
+
+
+class Provider(Protocol):
+    def generate(self, chat: Chat, keep: int) -> AsyncIterator[str]: ...
+
+
+class Ollama:
+    async def generate(self, chat: Chat, keep: int) -> AsyncIterator[str]:
+        payload = {
+            "model": model, "stream": True, "keep_alive": f"{keep}s",
+            "options": {"num_ctx": 4096, "num_predict": 2048}, **chat.model_dump(),
+        }
+        if model.startswith("qwen3:"):
+            payload["think"] = True
+        async with (
+            httpx.AsyncClient(timeout=httpx.Timeout(210, connect=5), trust_env=False) as client,
+            client.stream("POST", f"{runtime}/chat", json=payload) as response,
+        ):
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                data = json.loads(line)
+                token = data["message"].get("content", "")
+                if token:
+                    yield token
+                if data.get("done"):
+                    return
+            raise ValueError("Incomplete response")
+
+
+provider: Provider = Ollama()
+
+
+async def events(chat: Chat, keep: int) -> AsyncIterator[str]:
+    try:
+        async with asyncio.timeout(240):
+            async for token in provider.generate(chat, keep):
+                yield json.dumps({"delta": token}) + "\n"
+        yield '{"done":true}\n'
+    except (TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError):
+        yield '{"error":"Generation interrupted. Check model and resources."}\n'
+
+
+async def schedule(body: Chat, policy: Metrics) -> AsyncGenerator[str, None]:
+    # Acquire inside the stream so a disconnected client cannot strand a slot.
+    acquired = False
+    try:
+        if slot.locked() or waiting.locked():
+            if waiting.locked():
+                yield '{"error":"Queue full"}\n'
+                return
+            async with waiting:
+                yield '{"state":"queued"}\n'
+                try:
+                    async with asyncio.timeout(90):
+                        await slot.acquire()
+                        acquired = True
+                except TimeoutError:
+                    yield '{"error":"Queue wait expired"}\n'
+                    return
+            try:
+                policy = await metrics()
+            except HTTPException:
+                yield '{"error":"Resource monitoring unavailable"}\n'
+                return
+            if not policy.allowed:
+                yield '{"error":"Resource limit reached"}\n'
+                return
+            yield '{"state":"running"}\n'
+        else:
+            await slot.acquire()
+            acquired = True
+        async for event in events(body, policy.keep_seconds):
+            yield event
+    finally:
+        if acquired:
+            slot.release()
+
+
+@app.post("/api/chat")
+async def chat(body: Chat, x_aether: str = Header()) -> StreamingResponse:
+    if x_aether != "local":
+        raise HTTPException(403, "Invalid client")
+    if body.messages[-1].role != "user" or not body.messages[-1].content.strip():
+        raise HTTPException(422, "A final user message is required")
+    policy = await metrics()
+    if not policy.allowed:
+        raise HTTPException(503, "Resource limit reached. Try again later.")
+    if waiting.locked():
+        raise HTTPException(409, "Queue full")
+    return StreamingResponse(schedule(body, policy), media_type="application/x-ndjson")
+
+
+app.mount("/", StaticFiles(directory="public", html=True))

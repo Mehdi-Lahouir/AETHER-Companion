@@ -1,0 +1,59 @@
+import asyncio
+from unittest.mock import AsyncMock
+
+from fastapi.testclient import TestClient
+
+import main
+
+client = TestClient(main.app)
+body = {"messages": [{"role": "user", "content": "hello"}]}
+headers = {"x-aether": "local"}
+
+
+def test_health_and_guard():
+    assert client.get("/api/health").json()["status"] == "ok"
+    assert client.post("/api/chat", json=body).status_code == 422
+    assert client.post("/api/chat", headers=headers, json={"messages":[]}).status_code == 422
+
+
+def test_policy_and_stream(monkeypatch):
+    async def generate(chat, keep):
+        assert keep == 0
+        yield "hello"
+
+    sample = main.Metrics(cpu=20, free_mb=100, allowed=False, min_mb=200, max_cpu=95,
+                          mode="eco", keep_seconds=0)
+    monkeypatch.setattr(main, "metrics", AsyncMock(return_value=sample))
+    monkeypatch.setattr(main.provider, "generate", generate)
+    assert client.post("/api/chat", json=body, headers=headers).status_code == 503
+    sample.allowed = True
+    for _ in range(2):
+        result = client.post("/api/chat", json=body, headers=headers)
+        assert result.text.splitlines() == ['{"delta": "hello"}', '{"done":true}']
+
+
+def test_queue_rechecks_pressure_and_releases_on_disconnect(monkeypatch):
+    async def scenario():
+        monkeypatch.setattr(main, "slot", asyncio.Lock())
+        monkeypatch.setattr(main, "waiting", asyncio.Lock())
+        policy = main.Metrics(cpu=20, free_mb=5000, allowed=True, min_mb=3500,
+                              max_cpu=90, mode="balanced", keep_seconds=120)
+        refused = policy.model_copy(update={"allowed": False})
+        monkeypatch.setattr(main, "metrics", AsyncMock(return_value=refused))
+        request = main.Chat.model_validate(body)
+        await main.slot.acquire()
+        queued = main.schedule(request, policy)
+        assert "queued" in await anext(queued)
+        other = main.schedule(request, policy)
+        assert "Queue full" in await anext(other)
+        await queued.aclose()
+        assert not main.waiting.locked()
+        assert main.slot.locked()
+        queued = main.schedule(request, policy)
+        assert "queued" in await anext(queued)
+        main.slot.release()
+        assert "Resource limit" in await anext(queued)
+        await queued.aclose()
+        assert not main.slot.locked()
+
+    asyncio.run(scenario())

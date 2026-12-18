@@ -1,0 +1,31 @@
+FROM node:22-alpine AS dependencies
+WORKDIR /web
+COPY apps/web/package*.json .
+RUN npm ci --no-audit --no-fund
+FROM dependencies AS web
+COPY apps/web .
+RUN cp node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2 public/manrope.woff2 && cp node_modules/@fontsource-variable/manrope/LICENSE public/manrope-license.txt
+RUN npx tsc --strict --experimentalDecorators --noEmit --target es2022 --moduleResolution bundler --module esnext main.ts && npx esbuild main.ts --bundle --minify --tsconfig=tsconfig.json --outfile=public/app.js
+
+FROM node:22-alpine AS browser
+WORKDIR /tests
+RUN apk add --no-cache chromium && npm install --no-audit --no-fund playwright-core@1.56.1
+COPY apps/web/test/browser.cjs .
+CMD ["node","browser.cjs"]
+
+FROM python:3.12-slim AS base
+WORKDIR /app
+COPY apps/api/requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+FROM base AS checks
+RUN pip install ruff mypy pytest
+COPY --chmod=0644 apps/api/*.py .
+COPY --from=web /web/public public
+RUN ruff check && mypy --strict main.py && pytest -q
+
+FROM base
+COPY --chmod=0644 apps/api/main.py .
+COPY --from=web /web/public public
+USER 65534
+CMD ["uvicorn","main:app","--host","0.0.0.0","--no-access-log"]

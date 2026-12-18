@@ -1,0 +1,6 @@
+services:
+  ollama:
+    gpus: all
+    volumes: [cuda-cache:/root/.nv/ComputeCache]
+volumes:
+  cuda-cache:

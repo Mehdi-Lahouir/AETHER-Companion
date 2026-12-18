@@ -1,0 +1,15 @@
+name: Companion checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose config --quiet
+      - run: docker compose build governor
+      - run: docker build --target checks .
+      - run: docker compose up -d --wait --no-deps --build app
+      - run: docker build --target browser -t aether-companion-browser .
+      - run: docker run --rm --network "container:$(docker compose ps -q app)" aether-companion-browser
