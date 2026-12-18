@@ -13,10 +13,10 @@ An async provider contract yields text. Ollama runs privately with one loaded mo
 Sample /proc in Docker Desktop's Linux VM. Require available memory above a configured floor and CPU below threshold before admission. This cannot guarantee host or GPU limits. One API worker accepts one request at a time.
 
 ## 005 Storage
-PostgreSQL 16 stores conversations and ordered messages. SQLAlchemy opens a short transaction per history request. Alembic runs under a transaction advisory lock before API startup. Only the API and database share the socket volume. The database has no network interface beyond loopback and accepts peer-authenticated local connections. Both images must map UID 65534 to the unprivileged nobody account. Vector indexing is deferred.
+PostgreSQL 16 stores conversations and ordered messages. SQLAlchemy opens a short transaction per history request. Alembic runs under a transaction advisory lock before API startup. Only the API and database share the socket volume. The database has no network interface beyond loopback and accepts peer-authenticated local connections. Both images must map UID 65534 to the unprivileged nobody account. The database administrator enables pgvector before the memory migration.
 
 ## 006 Privacy
-Store completed turns locally by default. Temporary conversations and drafts stay in the tab. No automatic memory or cross-chat retrieval. Model generation does not write history. The browser requests persistence after the final stream event, so closing the page before that request completes can lose the latest turn. Use row locks and revision checks to prevent stale writes. Deletion cascades to messages and does not guarantee forensic erasure.
+Store completed turns locally by default. Temporary conversations and drafts stay in the tab. Only approved notes are eligible for cross-chat retrieval. Model generation does not write history. The browser requests persistence after the final stream event, so closing the page before that request completes can lose the latest turn. Use row locks and revision checks to prevent stale writes. Deletion cascades to messages and linked notes and does not guarantee forensic erasure.
 
 ## 007 Tools
 No action endpoints. Treat model text as plain untrusted text. Future tools require schemas, execution-time allowlists, sensitive action previews and authorization. Review sandbox isolation before adding code execution.

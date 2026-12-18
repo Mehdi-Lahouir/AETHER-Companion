@@ -23,11 +23,12 @@ RUN pip install ruff mypy pytest
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
 COPY --from=web /web/public public
-RUN ruff check && mypy --strict main.py history.py && pytest -q
+RUN ruff check && mypy --strict main.py history.py memory.py && pytest -q
 
 FROM base
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/history.py .
+COPY --chmod=0644 apps/api/memory.py .
 COPY --chmod=0644 apps/api/main.py .
 COPY --from=web /web/public public
 USER 65534

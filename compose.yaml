@@ -33,6 +33,7 @@ services:
     ports: ["127.0.0.1:5781:8000"]
     environment:
       MODEL: ${MODEL:-qwen3:4b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
     depends_on:
       db: {condition: service_healthy}
       governor: {condition: service_healthy}

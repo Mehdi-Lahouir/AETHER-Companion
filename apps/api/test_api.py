@@ -1,10 +1,12 @@
 import asyncio
 from typing import get_args
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
 import main
+import memory
 from history import Mode
 
 client = TestClient(main.app)
@@ -78,3 +80,34 @@ def test_modes_and_context_budget():
     chat.messages[-2] = main.Message(role="assistant", content="語" * 2000)
     assert len(main.context(chat)) == 2
     assert main.context(chat)[-1]["content"] == "hello"
+
+
+def test_suggestions_and_conflicts():
+    key = uuid4()
+    conn = MagicMock()
+    conn.scalar.return_value = "manual"
+    memory.propose(conn, key, "I prefer short answers.")
+    conn.execute.assert_not_called()
+    for policy, prompt, existing, approved in [
+        ("strict", "I prefer short answers", [], False),
+        ("balanced", "I prefer short answers!", [], True),
+        ("balanced", "I prefer short answers", ["I prefer detailed answers"], False),
+        ("balanced", "My project goal is to learn Rust", [], False),
+    ]:
+        conn.scalar.return_value = policy
+        conn.scalars.return_value = existing
+        memory.propose(conn, key, prompt)
+        assert conn.execute.call_args.args[1]["approved"] is approved
+    for prompt in ["I prefer my password to be secret", "I prefer 555 1200", "Who am I?"]:
+        assert memory.classify(prompt) is None
+
+
+def test_notes_are_data_and_history_routes_require_header():
+    request = main.Chat.model_validate(body)
+    assert not request.use_memory
+    request._notes = ["test note"]
+    system, question = main.context(request)
+    assert "test note" not in system["content"]
+    assert question["role"] == "user" and "test note" in question["content"]
+    assert question["content"].endswith("hello")
+    assert client.get("/api/v1/memories", headers={"x-aether":"other"}).status_code == 403

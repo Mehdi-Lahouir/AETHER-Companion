@@ -1,3 +1,5 @@
 CREATE ROLE nobody LOGIN;
 CREATE DATABASE companion OWNER nobody;
 REVOKE CONNECT ON DATABASE postgres FROM PUBLIC;
+\connect companion
+CREATE EXTENSION IF NOT EXISTS vector;

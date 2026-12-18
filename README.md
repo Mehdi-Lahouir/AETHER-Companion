@@ -34,19 +34,34 @@ Use the selector beside the send button to change how AETHER answers the next me
 | Plan | Turn this weekend project into three milestones. |
 | Create | Draft three opening lines for a short story. |
 
-The modes guide one local model through instructions. AETHER can use up to five recent exchanges from the open conversation. Saved history is separate from long-term memory across chats.
+The modes guide one local model through instructions. AETHER can use up to five recent exchanges from the open conversation. History and long-term memory have separate controls.
+
+### Memory across chats
+
+Open **Memory** in the sidebar. Add a note yourself or try “I prefer short answers” in a saved conversation, wait for the reply, then review the suggestion. In a new conversation, open **Saved notes supplied** above a reply to see which notes the model received. This indicator only appears when notes were included.
+
+| Capture policy | What happens after a completed, saved turn |
+| --- | --- |
+| Strict (default) | Recognized statements wait for your approval. |
+| Balanced | Five predefined answer styles can be saved automatically. Other recognized statements and conflicting styles wait for review. |
+| Manual | Add notes yourself in the panel. No new suggestions are made. |
+
+All three policies can recall approved notes. **Temporary chat** skips both recall and capture. Changing policy leaves existing memories intact. Review, edit, pin, set an expiry, export or remove notes in the panel. Deleting a source chat removes its linked memories. Removing a memory does not rewrite previous conversations.
+
+Capture uses a short list of phrases, including “I prefer”, “Je préfère” and “My project goal is”. Conflict detection covers answer length and layout. Confidence describes the capture rule, not factual accuracy. See [memory behavior and limits](docs/memory.md).
 
 ## Quick start
 
 Use Docker Desktop with Linux containers or a compatible Docker Engine with a recent Compose v2 plugin. Git is needed to clone the repository. The frontend, backend, Rust compiler, model runtime and tests run in containers.
 
-The first setup needs internet access and several gigabytes of free disk space for images, build layers and model weights. The default `qwen3:4b` download alone is about 2.5 GB. CPU mode works without an NVIDIA GPU. See the [tested hardware](docs/performance.md) for a reference configuration.
+The first setup needs internet access and several gigabytes of free disk space for images, build layers and model weights. The default `qwen3:4b` download is about 2.5 GB. Optional `bge-m3` embeddings add about 1.2 GB. CPU mode works without an NVIDIA GPU. See the [tested hardware](docs/performance.md) for a reference configuration.
 
 ```sh
 git clone https://github.com/Mehdi-Lahouir/AETHER-Companion.git
 cd AETHER-Companion
 docker compose build
 docker compose run --rm provision
+docker compose run --rm -e MODEL=bge-m3 provision
 docker compose up -d --wait
 ```
 
@@ -62,6 +77,20 @@ Press **Enter** to send, **Shift+Enter** for a new line or **Alt+N** for a new c
 | Check service health | `docker compose ps` |
 | Check CPU or GPU placement during a reply | `docker compose exec ollama ollama ps` |
 | Stop and keep downloaded models | `docker compose down` |
+
+Skip the second provisioning command if you only want text matching. The two models share Ollama and load sequentially. Switching models can increase response latency.
+
+### Upgrade from the conversation-only build
+
+Older database volumes need a one-time extension setup. New installations create the extension automatically. No volume reset is required.
+
+```sh
+docker compose up -d --wait --build db
+docker compose exec -T -u postgres db psql -d companion -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS vector"
+docker compose stop ollama
+docker compose run --rm -e MODEL=bge-m3 provision
+docker compose up -d --wait --build
+```
 
 ### NVIDIA acceleration
 
@@ -85,6 +114,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | Data | Where it goes |
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
+| Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
 | Personal files | The default runtime mounts no personal folders. AETHER cannot search, move or delete files on your laptop. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
@@ -143,7 +173,7 @@ To change models, stop the stack with `docker compose down`, update `MODEL` in `
 ```mermaid
 flowchart LR
     UI["Angular chat"] --> API["FastAPI"]
-    API -->|Unix socket| DB[("PostgreSQL history")]
+    API -->|Unix socket| DB[("PostgreSQL + pgvector")]
     API -->|Check capacity| G["Rust Resource Governor"]
     API -->|Approved inference| O["Ollama"]
     O --> V[("Local model volume")]
@@ -165,7 +195,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-The next milestone is user-controlled memory. Later work includes document search with citations and permission-based file organization. These features are still planned.
+Upcoming work includes opt-in file discovery, document search with citations and permission-based file organization. Host folders remain inaccessible by default.
 
 ## Licensing
 

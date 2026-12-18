@@ -150,4 +150,8 @@ def save(body: Turn, conn: DB, key: UUID | None = None) -> dict[str, object]:
             INSERT INTO messages (conversation_id,role,content,mode)
             VALUES (:id,:role,:content,:mode)
         """), {"id": key, "role": role, "content": content, "mode": body.mode})
+    if not body.replace:
+        from memory import propose
+
+        propose(conn, key, body.prompt)
     return summary(conn, key)

@@ -147,4 +147,22 @@ dialog>button{display:inline-flex}
 dialog form input{border:1px solid var(--edge);border-radius:8px;width:100%;margin:16px 0;padding:10px}
 dialog form button{display:inline-flex}
 .name{text-transform:uppercase}
+.memory-link{width:100%;margin-top:9px;color:var(--muted)}
+.memory-link small{margin-left:auto;color:var(--accent)}
+.memory-panel{width:min(94%,560px);max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+.memory-panel fieldset{margin:0;padding:0;border:0;min-width:0}
+.memory-panel .policy,.memory-panel .options{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.memory-panel .options label{display:flex;gap:6px;align-items:center}
+.memory-panel .options input{width:auto;margin:0;accent-color:var(--accent)}
+.memory-panel select{background:var(--card);border:1px solid var(--edge);padding:8px;border-radius:9px;text-transform:capitalize;color:var(--text);font:inherit}
+.memory-panel small{display:block;margin-top:8px;overflow-wrap:anywhere}
+.memory-panel .actions{margin:12px 0;flex-wrap:wrap}
+.memory-panel .primary{background:var(--wash);color:var(--accent)}
+.memory-panel form,.memory-panel section.note{padding:14px 0;border-top:1px solid var(--edge);overflow:visible;overflow-wrap:anywhere}
+.memory-panel textarea{border:1px solid var(--accent);border-radius:8px;margin-bottom:8px;padding:12px}
+.memory-panel .tag{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--accent)}
+.memory-panel .note-text{margin-top:4px;font-size:16px}
+.memory-panel [role=alert]{color:#e28d54;margin:8px 0}
+.memory-panel summary,.recall summary{cursor:pointer;color:var(--accent)}
+.recall,.memory-panel details{font-size:13px;margin:6px 0}
 @media(max-width:480px){.retention{font-size:11px}}

@@ -24,6 +24,12 @@ All routes below require the same X-Aether header, including reads. The base pat
 
 Saved summaries contain id, title, revision and updated_at. Each successful edit increments revision. Stale edits return 409, missing chats return 404 and unavailable storage returns 503. Temporary chats skip writes. The JSON export contains format, title and messages, excluding drafts and rendered HTML.
 
+## Memory
+
+Chat requests may set `use_memory` to true. A stream can include a JSON object with `memories` (strings supplied to the model) and `fallback` (semantic retrieval unavailable) before deltas. The browser omits recall in temporary chats and skips the history write that triggers capture.
+
+All memory endpoints under `/api/v1/memories` require the same local header. GET lists policy, encoder and records. GET /count returns the pending count. PUT /policy selects strict, balanced or manual. POST adds an explicitly approved note. PUT /{id} accepts updated content, category, pinned, approved and revision, with reset_expiry and days for retention changes. DELETE /{id} requires the current revision. See [retention and recall](memory.md).
+
 Send 1–24 messages with roles user or assistant and up to 12,000 characters each. End with a nonblank user message. The UI sends up to five prior exchanges. The model context window may truncate long requests.
 
 Read newline-delimited JSON until done or error. Treat a premature disconnect as failure.

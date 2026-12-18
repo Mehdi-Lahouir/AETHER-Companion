@@ -3,3 +3,13 @@
 !apps/**
 !native
 !native/**
+**/private
+**/.env*
+**/*.key
+**/*.pem
+**/node_modules
+**/dist
+**/__pycache__
+**/target
+**/aether-chat-*.json
+**/aether-memories-*.json

@@ -4,6 +4,7 @@ import { Component, OnDestroy, ViewChild, ElementRef, HostListener, ChangeDetect
 import { bootstrapApplication } from '@angular/platform-browser';
 
 import {Icon, Wave} from './visuals';
+import {MemoryCenter} from './memory';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js/lib/common';
@@ -32,7 +33,7 @@ async function historyRequest<T>(path='', method='GET', data?:object): Promise<T
     : 'History unavailable. Check the database and try again.');
   return result.json();
 }
-type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string };
+type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string; notes?:string[]; fallback?:boolean };
 type Status = {
   model: string;
   state: 'ready' | 'missing' | 'offline';
@@ -45,10 +46,15 @@ type Status = {
 @Component({
   selector: 'companion-root',
   standalone: true,
-  imports: [Icon, Wave],
+  imports: [Icon, Wave, MemoryCenter],
   template
 })
 class Companion implements OnDestroy {
+  @ViewChild(MemoryCenter) memory!: MemoryCenter;
+  ngAfterViewInit() { void this.memory.count(); }
+  clearRecall() {
+    for (const chat of this.chats) for (const item of chat.messages) delete item.notes;
+  }
   @ViewChild('input') input!: ElementRef<HTMLTextAreaElement>;
   @ViewChild('thread') thread!: ElementRef<HTMLElement>;
   prompts = [
@@ -165,6 +171,8 @@ class Companion implements OnDestroy {
       this.syncing=true;
       try {
         await historyRequest('/'+this.target.id,'DELETE',{revision:this.target.revision});
+        this.clearRecall();
+        void this.memory.count();
       } catch(e) { this.error=String(e); return; }
       finally { this.syncing=false; this.change.markForCheck(); }
     }
@@ -249,7 +257,7 @@ class Companion implements OnDestroy {
       const r = await fetch('/api/chat', {
         method:'POST', signal:this.controller.signal,
         headers:{'Content-Type':'application/json','X-Aether':'local'},
-        body: JSON.stringify({mode:chat.mode,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
+        body: JSON.stringify({mode:chat.mode,use_memory:!chat.temporary,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
       });
       if (!r.ok || !r.body) throw Error('Request declined. Check model and resource availability.');
       this.progress = 'Generating…';
@@ -264,6 +272,12 @@ class Companion implements OnDestroy {
         pending = lines.pop()!;
         for (const line of lines) {
           const event = JSON.parse(line);
+          if (event.memories) {
+            reply.notes=event.memories;
+            reply.fallback=event.fallback;
+            this.change.markForCheck();
+            continue;
+          }
           if (event.state) {
             this.progress = event.state === 'queued' ? 'Queued…' : 'Generating…';
             this.change.markForCheck();
@@ -282,6 +296,7 @@ class Companion implements OnDestroy {
                   replace:retry,revision:chat.revision ?? 0
                 });
                 Object.assign(chat,saved);
+                void this.memory.count();
                 this.chats=[chat,...this.chats.filter(c=>c!==chat)];
               } catch(e) {
                 this.error='Reply was not saved. '+String(e);

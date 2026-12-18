@@ -13,6 +13,7 @@ export const template = `
     <button class="new" title="New chat" (click)="newChat()" [disabled]="locked">
       <ae-icon name="plus"/>New chat <kbd>Alt N</kbd>
     </button>
+    <memory-center (changed)="clearRecall()"/>
     <label class="search"><ae-icon name="search"/><input type="search" placeholder="Search chats" aria-label="Search chats"
       maxlength="200" [value]="query" (input)="search($any($event.target).value)"></label>
     <h2>Conversations</h2>
@@ -74,6 +75,12 @@ export const template = `
           } @else {
             <div class="assistant">
               <strong class="name"><ae-icon name="star"/>AETHER · {{item.mode}}</strong>
+              @if (item.notes?.length) {
+                <details class="recall"><summary>Saved notes supplied · {{item.notes?.length}}</summary>
+                  @for (note of item.notes; track note) { <div>{{note}}</div> }
+                </details>
+              }
+              @if (item.fallback) { <small>Semantic recall unavailable. Only local text matches may be used.</small> }
               @if (item.content) {
                 <div class="answer" [innerHTML]="item.html"></div>
               } @else { <span role="status" class="progress">{{progress}}</span> }
@@ -148,7 +155,7 @@ export const template = `
   </dialog>
   <dialog #confirm>
     <div class="title">Delete this chat?</div>
-    <p>This removes its local history and draft. You cannot undo this.</p>
+    <p>This removes its local history, draft and linked memories. You cannot undo this.</p>
     <button (click)="confirm.close()">Cancel</button>
     <button class="danger" (click)="remove();confirm.close()">Delete</button>
   </dialog>
