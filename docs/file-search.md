@@ -31,6 +31,16 @@ The shared PostgreSQL volume holds up to 100 snapshots. Each has a unique name i
 
 Snapshots are static. To update one, remove the old snapshot and add the current file again. **Remove snapshot → Confirm removal** deletes the document and its passages and vectors together. It leaves the original alone. Reload other open tabs to clear stale results. Backups and copies can persist. The library has no application-level encryption or per-user separation. Temporary chat and Clear access leave saved snapshots intact.
 
+## Research plans
+
+Use **Plan research** for comparisons and questions with multiple parts. From chat, `/research` followed by a question opens the same workflow across all saved documents. To limit a run to one snapshot, select it in **Search scope** before planning. Changing scope or editing the question clears the plan.
+
+1. The planner receives only your question and proposes one to three short phrases. No library search runs until you select **Run research**. You can edit, add or remove phrases, or discard the plan.
+2. The browser requests one text search at a time in the selected scope. Each returns up to four passages. Research always uses text search, independent of the semantic setting for ordinary queries. The browser interleaves results, skips duplicate passages and gives different documents priority.
+3. Up to four passages and your original question go to the local answer model. If every search is empty, the answer step is skipped. If no quote passes verification, the panel shows the retrieved passages. Check whether citations cover every part of your question. A quote match does not establish that the answer is correct or complete.
+
+The panel shows completed steps, timings and counts. These details stay in the tab and clear when you close the library. **Stop research** prevents further steps. An already submitted model request may continue on the server. No web access, memory capture or changes to the library occur during research.
+
 ## Temporary finder coverage
 
 The finder selects up to 100 supported files in browser order. It reads up to 8 MiB per file and 32 MiB per search. Oversize or unreadable files remain searchable by name. Text extraction covers the first 32,000 characters, up to 15 PDF pages, the main DOCX body and UTF-8 text. Image-only scans need OCR, which is not included. Date filters use modification time. Reselect files after changes on disk.

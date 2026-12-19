@@ -1,6 +1,7 @@
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {askDocuments, eligible, Evidence, readDocument, Source} from './documents';
 import {Icon} from './visuals';
+import {phrases, planResearch, runResearch, Step} from './research';
 
 type Entry={id:string;name:string;saved:string;indexed:boolean};
 type Result={name:string;part:number;excerpt:string};
@@ -12,6 +13,10 @@ type Result={name:string;part:number;excerpt:string};
     .row{padding:10px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
     select{max-width:100%}
     input[type=checkbox]{accent-color:var(--accent)}
+    .phrase{display:flex;align-items:center;gap:8px;margin:10px 0}
+    .phrase input{min-width:0;flex:1;background:var(--card);border:1px solid var(--edge);
+      border-radius:10px;color:inherit;padding:10px;font:inherit}
+    .trace{margin:8px 0;overflow-wrap:anywhere}
   `],
   template:`
     <dialog #panel aria-label="Document library" class="finder" (cancel)="writing && $event.preventDefault()" (close)="!panel.open && reset()">
@@ -51,9 +56,39 @@ type Result={name:string;part:number;excerpt:string};
             <div class="actions">
               <button type="submit" [disabled]="busy || !query.trim()">Search library</button>
               <button type="button" class="primary" [disabled]="busy || !query.trim()" (click)="search(true)">Ask library</button>
+              <button type="button" [disabled]="busy || !query.trim()" (click)="plan()">Plan research</button>
             </div>
             <small>Ask sends up to four saved passages to the local chat model. Questions and answers stay out of chat history.</small>
+            <small>Plan research uses the question alone to suggest up to three text searches for review.</small>
           </form>
+          @if (searches.length && !finished) {
+            <div class="selection">
+              <strong>Review research plan</strong>
+              <small>Text searches only · {{scopeName}} · Up to four passages go to the local answer model.</small>
+              @for (phrase of searches; track $index; let i=$index) {
+                <label class="phrase">{{i+1}}
+                  <input [attr.aria-label]="'Search phrase '+(i+1)" maxlength="120" [disabled]="busy"
+                    [value]="phrase" (input)="searches[i]=$any($event.target).value">
+                  <button class="icon" [disabled]="busy || searches.length===1" title="Remove phrase" (click)="searches.splice(i,1)"><ae-icon name="close"/></button>
+                </label>
+              }
+              @if (!busy) {
+                <div class="actions">
+                  <button [disabled]="searches.length>=3" (click)="searches.push('')">Add phrase</button>
+                  <button (click)="clearResults()">Discard plan</button>
+                  <button class="primary" [disabled]="!canResearch" (click)="execute()">Run research</button>
+                </div>
+              }
+            </div>
+          }
+          @if (researching && busy) {<button (click)="stopResearch()">Stop research</button>}
+          @if (trace.length) {
+            <div class="trace">
+              @for (step of trace; track $index) {
+                <small>{{step.label}} · {{step.result}} · {{step.ms}} ms</small>
+              }
+            </div>
+          }
         }
       }
       <div role="status" class="find-status">{{message}}</div>
@@ -103,21 +138,31 @@ export class DocumentLibrary {
   removing='';
   matches:Source[]=[];
   answers:Evidence[]=[];
+  searches:string[]=[];
+  trace:Step[]=[];
+  researching=false;
+  finished=false;
+  get canResearch(){return phrases(this.searches).length===this.searches.length;}
+  get scopeName(){return this.entries.find(e=>e.id===this.scope)?.name || 'All saved documents';}
   get busy(){return !!this.controller;}
   get hasVectors(){return this.entries.some(e=>e.indexed && (!this.scope || e.id===this.scope));}
   date(value:string){return new Date(value).toLocaleString();}
 
-  open(query='',ask=false){
+  open(query='',ask=false,research=false){
     this.reset();
     this.query=query;
     this.panel.nativeElement.showModal();
     this.run('Loading library…',async signal=>{
       await this.list(signal);
       this.message=this.entries.length?'':'No documents saved yet.';
-      if(query && this.entries.length) await this.retrieve(ask,signal);
+      if(query && this.entries.length) {
+        if(research) await this.preparePlan(signal);
+        else await this.retrieve(ask,signal);
+      }
     });
   }
   clearResults(){
+    this.searches=[]; this.trace=[]; this.researching=false; this.finished=false;
     this.matches=[]; this.answers=[]; this.message=''; this.removing='';
   }
   reset(){
@@ -126,17 +171,18 @@ export class DocumentLibrary {
     this.clearResults();
     this.entries=[]; this.draft=undefined; this.index=this.semantic=false; this.query=this.scope='';
   }
-  private async run(label:string,task:(signal:AbortSignal)=>Promise<void>,writing=false){
+  private async run(label:string,task:(signal:AbortSignal)=>Promise<void>,writing=false,resume=false){
     if(this.busy) return;
-    this.clearResults();
+    if(!resume) this.clearResults();
     const controller=this.controller=new AbortController();
     this.writing=writing;
     this.message=label;
     try {await task(controller.signal);}
     catch(error) {
-      if(!controller.signal.aborted) this.message=error instanceof Error?error.message:'Library unavailable.';
+      if(!controller.signal.aborted) this.message=error instanceof DOMException && error.name==='TimeoutError'?
+        'Research timed out.':error instanceof Error?error.message:'Library unavailable.';
     } finally {
-      if(controller===this.controller) {this.controller=undefined;this.writing=false;}
+      if(controller===this.controller) {this.controller=undefined;this.writing=false;this.researching=false;}
       this.cd.markForCheck();
     }
   }
@@ -190,6 +236,44 @@ export class DocumentLibrary {
       if(!this.hasVectors) this.semantic=false;
       this.message='Snapshot removed.';
     },true);
+  }
+  stopResearch(){
+    if(!this.researching) return;
+    this.controller?.abort();
+    this.message='Research stopped. No further steps will run.';
+  }
+  plan(){
+    this.run('Planning research…',signal=>this.preparePlan(signal));
+  }
+  private async preparePlan(signal:AbortSignal){
+    this.researching=true;
+    this.message='Planning research…';
+    this.cd.markForCheck();
+    const start=performance.now();
+    const plan=await planResearch(this.query,AbortSignal.any([signal,AbortSignal.timeout(220000)]));
+    signal.throwIfAborted();
+    this.searches=plan.searches;
+    this.trace=[{label:'Plan',result:'Ready for review',ms:Math.round(performance.now()-start)}];
+    this.message='Edit the phrases before running. Keep each one distinct.';
+  }
+  execute(){
+    if(!this.canResearch || !this.searches.length || this.finished) return;
+    const input={question:this.query,searches:[...this.searches],document:this.scope||null};
+    this.run('Starting research…',async signal=>{
+      this.researching=true;
+      this.trace=this.trace.slice(0,1);
+      const result=await runResearch(input,AbortSignal.any([signal,AbortSignal.timeout(250000)]),(label,step)=>{
+        this.message=label;
+        if(step) this.trace.push(step);
+        this.cd.markForCheck();
+      });
+      signal.throwIfAborted();
+      this.finished=true;
+      this.answers=result.answers;
+      if(!this.answers.length) this.matches=result.sources;
+      this.message=this.answers.length?'Open each citation to check the answer.':
+        this.matches.length?'No supported answer. Review the matching passages below.':'No matching passages. No answer requested.';
+    },false,true);
   }
   search(ask:boolean){
     this.run('Searching saved passages…',signal=>this.retrieve(ask,signal));

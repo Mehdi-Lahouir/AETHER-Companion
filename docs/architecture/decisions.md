@@ -22,3 +22,9 @@ Store completed turns locally by default. Temporary conversations and drafts sta
 
 The composer recognizes a limited set of local phrases before starting a chat turn. The browser routes only newly submitted drafts. Local requests bypass chat persistence, memory capture and regeneration. The organizer receives at most a proposed source, folder and name. The browser never derives an approval ticket or connection code from a message.
 Treat model text as untrusted text. Chat has no action tools. The [optional organizer](../organizer.md) runs separately as an unprivileged process with one writable document mount. Only the API shares its internal network. The API forwards four fixed operations with a local code. A single worker serializes previews and approvals and keeps single-use tickets in memory. SQLite records intent before a no-replace rename. Interrupted operations require manual inspection. Never replay a pending operation automatically.
+
+## 008 Library research
+
+Use explicit opt-in for multi-step questions. The browser coordinates a fixed sequence of planning, review, text retrieval and cited answering. The planner and answer model have no tools. Only the browser issues library search requests using reviewed strings. The planner cannot select a route, delegate another task or change the search scope.
+
+Each run permits one plan generation (192 output tokens), at most three serial searches and one answer generation (768 output tokens). Both model calls use the existing governor and generation lock. The browser allows 220 seconds for planning and 250 seconds for execution, excluding human review. There are no automatic retries or recursive calls. Run details stay in the current panel.

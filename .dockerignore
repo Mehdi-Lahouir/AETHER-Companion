@@ -20,6 +20,8 @@
 **/knowledge-index
 **/library-samples
 **/library-backups
+**/research-samples
+**/research-traces
 **/organizer-sandbox
 **/organizer-journal
 **/*.sqlite*

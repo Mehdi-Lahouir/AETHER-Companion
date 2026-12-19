@@ -32,6 +32,7 @@ Select the folder icon beside the thinking mode for examples. AETHER recognizes 
 | Find my documents about solar panels | `/find solar panels` | Search the current selection in this tab or open the picker |
 | Search my library for receipts | `/library receipts` | Search saved text across the library |
 | Ask my library when the contract expires | `/ask When does the contract expire?` | Answer from saved passages with citations |
+| Research my library: Compare Orion and Vega deadlines | `/research Compare Orion and Vega deadlines` | Review a short search plan before gathering evidence |
 | Organize my files by year | `/organize by year` | Preview grouping without changing any files |
 | Move report.pdf to Work | `/move report.pdf to Work` | Prepare a move for review |
 | Rename draft.txt to notes.txt | `/rename draft.txt to notes.txt` | Prepare a rename for review |
@@ -58,6 +59,12 @@ Filter by format or modification date. **Organize preview** groups the selection
 Open **Find files → Document library → Add document**. Review the extracted text, optionally enable local embeddings, then choose **Save snapshot**. Search saved passages after a reload or choose **Ask library** for answers with expandable citations. Search all saved documents or select one by name.
 
 Snapshots are shared with everyone using the local app. They persist in PostgreSQL until removed, including when you use Temporary chat. The library never watches the original file. See [storage, limits and removal](docs/file-search.md#document-library).
+
+### Research across documents
+
+For a question with several parts, choose **Plan research** in the document library or type `/research Compare the Orion and Vega delivery dates`. The local model suggests up to three search phrases. Edit them and select **Run research**. Each search runs in order, and AETHER shows the number of matches and time spent on each step. Expand a citation to verify the quoted passage.
+
+Research uses saved library text only. It cannot browse the web, move files or write memories. For a single question, **Ask library** skips planning. See [research limits and privacy](docs/file-search.md#research-plans).
 
 ### Organize files
 
@@ -239,11 +246,17 @@ With both local models provisioned, run the live library check from PowerShell. 
 Get-Content -Raw -Encoding utf8 tests/library_integration.py | docker compose exec -T app python -
 ```
 
+For a live research check, build the browser image as above. The test creates two temporary snapshots, reviews the generated plan by substituting unique test terms, checks both source citations and removes the snapshots.
+
+```powershell
+Get-Content -Raw -Encoding utf8 tests/research_live.cjs | docker run --rm -i --network "container:$(docker compose ps -q app)" aether-companion-browser node -
+```
+
 For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Companion/issues), include your OS, Docker and Compose versions, model tag, CPU or GPU mode, expected behavior and steps to reproduce. Remove personal data, prompts and credentials from logs. Keep security-sensitive details out of public issues.
 
 ## Roadmap
 
-Upcoming work includes answers with document citations. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include evaluating research coverage across larger libraries and adding a personal workspace for projects and tasks. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

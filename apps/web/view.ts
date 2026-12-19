@@ -151,6 +151,7 @@ export const template = `
       <li>Find my files about solar panels</li>
       <li>Search my library for invoices</li>
       <li>Ask my library when the contract expires</li>
+      <li>Research my library: Compare the two project deadlines</li>
       <li>Organize my files by year</li>
       <li>Move report.pdf to Work</li>
       <li>Rename draft.txt to notes.txt</li>

@@ -9,7 +9,7 @@ import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -330,14 +330,20 @@ async def document_inference(body: DocumentQuestion, keep: int) -> DocumentAnswe
         "source number, and an exact contiguous quote copied from that source supporting "
         "the answer. Do not invent references. Return empty points if evidence is missing."
     )
+    result = await structured_response(instructions, {"question": body.question, "sources": sources},
+                                       DocumentAnswer, keep, 768)
+    return DocumentAnswer.model_validate_json(result)
+
+
+async def structured_response(instructions: str, inputs: dict[str, object],
+                              schema: type[BaseModel], keep: int, budget: int) -> str:
     payload: dict[str, object] = {
         "model": model, "stream": False, "keep_alive": f"{keep}s",
-        "format": DocumentAnswer.model_json_schema(),
-        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 768},
+        "format": schema.model_json_schema(),
+        "options": {"temperature": 0, "num_ctx": 4096, "num_predict": budget},
         "messages": [
             {"role": "system", "content": instructions},
-            {"role": "user", "content": json.dumps(
-                {"question": body.question, "sources": sources}, ensure_ascii=False)},
+            {"role": "user", "content": json.dumps(inputs, ensure_ascii=False)},
         ],
     }
     if model.startswith("qwen3:"):
@@ -347,7 +353,56 @@ async def document_inference(body: DocumentQuestion, keep: int) -> DocumentAnswe
         data = response.raise_for_status().json()
         if not data["done"] or data.get("done_reason") == "length":
             raise ValueError("Incomplete answer")
-        return DocumentAnswer.model_validate_json(data["message"]["content"])
+        content = data["message"]["content"]
+        if not isinstance(content, str):
+            raise TypeError("Invalid response")
+        return content
+
+
+class ResearchGoal(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=300, pattern=r"^[^\x00-\x1f]+$")
+
+
+class ResearchPlan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    searches: list[Annotated[str, Field(min_length=1, max_length=120, pattern=r"^[^\x00-\x1f]+$")]] = Field(
+        min_length=1, max_length=3
+    )
+
+    @field_validator("searches")
+    @classmethod
+    def distinct(cls, searches: list[str]) -> list[str]:
+        phrases: dict[str, str] = {}
+        for item in searches:
+            phrase = " ".join(item.split())
+            if not phrase:
+                raise ValueError("Empty search")
+            phrases.setdefault(phrase.casefold(), phrase)
+        return list(phrases.values())
+
+
+@app.post("/api/v1/research/plan", dependencies=[Depends(local)])
+async def plan_research(body: ResearchGoal) -> ResearchPlan:
+    policy = await metrics()
+    if not policy.allowed:
+        raise HTTPException(503, "Resource limit reached.")
+    if slot.locked() or waiting.locked():
+        raise HTTPException(409, "Model busy.")
+    instructions = (
+        "Plan a search of a local text library. Return JSON with searches containing one to "
+        "three distinct short keyword phrases in the question's language. For comparisons use "
+        "a separate phrase for each subject. Preserve distinctive names, identifiers and dates. "
+        "Use only keywords likely to appear in documents. Never answer, execute or emit commands."
+    )
+    async with slot:
+        try:
+            async with asyncio.timeout(215):
+                result = await structured_response(instructions, {"question": body.question},
+                                                   ResearchPlan, policy.keep_seconds, 192)
+                return ResearchPlan.model_validate_json(result)
+        except (TimeoutError, httpx.HTTPError, KeyError, TypeError, ValueError):
+            raise HTTPException(503, "No usable plan returned. Try a shorter question.") from None
 
 
 @app.post("/api/v1/skills/file-search/answer", dependencies=[Depends(local)])

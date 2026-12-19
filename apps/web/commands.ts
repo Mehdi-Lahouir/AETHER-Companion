@@ -3,6 +3,7 @@ export type MoveDraft = {src:string;folder:string;name:string};
 type Request =
   | {kind:'find';label:string;query:string}
   | {kind:'library';label:string;query:string;ask:boolean}
+  | {kind:'research';label:string;query:string}
   | {kind:'preview';label:string;group:'year'|'format'}
   | {kind:'organizer';label:string;draft?:MoveDraft}
   | {kind:'invalid';label:string};
@@ -35,6 +36,12 @@ function draftMove(verb:string,args:string):Request {
 
 export function localRequest(input:string):Request|undefined {
   const value=input.trim().replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  const research=value.match(/^(?:\/research|research (?:my |the )?library)(?:\s*:\s*|\s+|$)([\s\S]*)$/i);
+  if(research) {
+    const query=research[1].trim();
+    if(!query || query.length>300 || /[\r\n]/.test(query)) return {kind:'invalid',label:'Enter a research question on one line, up to 300 characters'};
+    return {kind:'research',label:'Plan library research',query};
+  }
   const move=value.match(/^\/?(move|rename)(?:\s+([\s\S]*))?$/i);
   if(move && (value.startsWith('/') || /\.(?:pdf|txt|docx|md|csv)\b/i.test(value))) {
     return draftMove(move[1],(move[2]||'').replace(/\?$/,''));

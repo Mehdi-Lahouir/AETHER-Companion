@@ -11,6 +11,69 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function researchTest(page) {
+  const library=page.getByRole('dialog',{name:'Document library'});
+  const list='**/api/v1/library',search=list+'/search',answer='**/api/v1/skills/file-search/answer';
+  const plan='**/api/v1/research/plan';
+  const prompts=[],queries=[],answers=[];
+  const docs=['Orion','Vega'].map((name,i)=>({name:name+'.md',id:String(i),saved:'2026-03-01',indexed:false}));
+  await page.route(list,r=>r.fulfill({json:docs}));
+  await page.route(plan,r=>{
+    prompts.push(r.request().postDataJSON());
+    return r.fulfill({json:{searches:['Orion','Vega']}});
+  });
+  const hits=docs.map((d,i)=>({...d,part:1,excerpt:i?'Vega arrives in July.':'Orion arrives in June.'}));
+  await page.route(search,r=>{
+    const body=r.request().postDataJSON();
+    queries.push(body);
+    const json=body.query==='Orion'?[hits[0]]:body.query==='Vega deadline'?[hits[0],hits[1]]:[];
+    return r.fulfill({json});
+  });
+  await page.route(answer,r=>{
+    answers.push(r.request().postDataJSON());
+    return r.fulfill({json:{points:[{source:1,answer:'June',quote:'June'},{source:2,answer:'July',quote:'July'}]}});
+  });
+  const question='Compare Orion and Vega deadlines';
+  await submitLocal(page,'/research '+question,'Plan library research');
+  const run=library.getByText('Run research',{exact:true});
+  await run.waitFor();
+  assert.deepEqual(prompts,[{question}]);
+  assert.equal(queries.length,0);
+  const second=library.getByLabel('Search phrase 2');
+  await second.fill(' ORION ');
+  assert.ok(await run.isDisabled());
+  await second.fill('Vega deadline');
+  await run.click();
+  await library.getByText(/2 citations/).waitFor();
+  assert.deepEqual(queries.map(q=>q.query),['Orion','Vega deadline']);
+  assert.deepEqual(answers,[{question,passages:hits.map(h=>h.excerpt)}]);
+  assert.equal(await library.locator('article').count(),2);
+  await library.getByLabel('Search scope').selectOption('0');
+  await library.getByText('Plan research',{exact:true}).click();
+  await library.getByTitle('Remove phrase').last().click();
+  await library.getByLabel('Search phrase 1').fill('/move sample.txt to Notes');
+  await run.click();
+  await library.getByText(/No answer requested/).waitFor();
+  assert.deepEqual(queries.at(-1),{query:'/move sample.txt to Notes',semantic:false,document:'0'});
+  assert.equal(answers.length,1);
+  await library.getByText('Plan research',{exact:true}).click();
+  await library.getByText('Discard plan').click();
+  assert.equal(queries.length,3);
+  await library.getByText('Plan research',{exact:true}).click();
+  let release;
+  const paused=new Promise(resolve=>{release=resolve;});
+  await page.route(search,async r=>{await paused;await r.fulfill({json:[]}).catch(()=>{});});
+  const started=page.waitForRequest(search);
+  await run.click();
+  await started;
+  await library.getByText('Stop research').click();
+  release();
+  await library.getByText(/Research stopped/).waitFor();
+  assert.equal(answers.length,1);
+  await library.getByTitle('Close library').click();
+  for(const url of [list,search,answer,plan]) await page.unroute(url);
+}
+
 async function localCommands(page) {
   const input=page.getByLabel('Message',{exact:true});
   await page.getByTitle('File shortcuts').click();
@@ -302,6 +365,7 @@ async function fileSearch(page) {
         return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({delta})+'\n{"done":true}\n'});
       });
       await page.goto('http://127.0.0.1:8000');
+      await researchTest(page);
       await localCommands(page);
       assert.equal(calls,0);
       await libraryTest(page);
