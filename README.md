@@ -32,6 +32,9 @@ Open **Find files → Try sample files** for a demo. You can also type `/find my
 | File names | Browser only, using names and relative paths |
 | Names + contents | Browser only, including text from PDF, DOCX, Markdown, TXT and CSV |
 | Meaning + text | Local BGE-M3 compares the query with up to 12 file names and excerpts |
+| Ask documents | The local chat model answers from up to four passages. Expand a citation to see the quoted text highlighted in context. |
+
+Try **Find files → Try sample files**, choose **Ask documents** in the search menu and ask *How many days is the Coastal trail?* The answer should cite `weekend.csv`. The app checks each quote against the passage. Review the highlighted text to judge whether it supports the answer.
 
 Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear access** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
 
@@ -133,7 +136,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
-| Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
+| Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. Ask documents sends the question and selected passages to local inference without saving them to chat or memory. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
 
 **History is shared by everyone who can use this local app.** PostgreSQL listens on a private Unix socket with no TCP port. Its database lives in the `history` Docker volume without application-level encryption. Anyone with sufficient Docker access can read it. Use the export button in a conversation to download a plain JSON copy. Deleting a conversation removes its database rows, but copies already open in other tabs and exported files can remain. Avoid `docker compose down -v` unless you intend to erase project volumes, including history and models.

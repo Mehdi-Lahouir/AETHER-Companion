@@ -29,6 +29,8 @@ aether-memories-*.json
 aether-file-plan-*.json
 /local-documents/
 /file-search-samples/
+knowledge-samples/
+knowledge-index/
 organizer-sandbox/
 organizer-journal/
 

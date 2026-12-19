@@ -120,8 +120,11 @@ const stopWords=new Set(('a an the are was is for and or with to me my that this
 function fold(text:string) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 }
+function keywords(query:string) {
+  return [...new Set(fold(query).match(/[\p{L}\p{N}]+/gu) || [])].filter(w=>!stopWords.has(w));
+}
 export function rank(docs:DocumentFile[],query:string,includeText:boolean):Match[] {
-  const terms=[...new Set(fold(query).match(/[\p{L}\p{N}]+/gu) || [])].filter(w=>!stopWords.has(w));
+  const terms=keywords(query);
   return docs.map(doc=>{
     const source=includeText ? doc.text || '' : '';
     const name=fold(doc.path);
@@ -156,4 +159,55 @@ export async function rerank(matches:Match[],query:string,signal:AbortSignal) {
     match.score+=Math.max(0,scores[i]-.46)*18;
   });
   matches.sort((a,b)=>b.score-a.score);
+}
+
+type Passage = Match & {part:number};
+export type Evidence = {answer:string; quote:string; passage:Passage};
+
+// Keep provenance in the tab. Overlap allows answers that cross a chunk boundary.
+export function passages(docs:DocumentFile[],question:string):Passage[] {
+  const filler=new Set('what how when why does did who do many much has have were will quel quelle quand comment est sont'.split(' '));
+  const terms=keywords(question).filter(word=>!filler.has(word));
+  const chunks:Passage[]=[];
+  for(const doc of docs) {
+    if(!doc.text || doc.issue) continue;
+    const chars=Array.from(doc.text);
+    const path=fold(doc.path);
+    const boost=terms.filter(t=>path.includes(t)).length;
+    for(let start=0;start<chars.length;start+=480) {
+      const excerpt=chars.slice(start,start+600).join('').trim();
+      const text=fold(excerpt);
+      const score=boost+2*terms.filter(t=>text.includes(t)).length;
+      chunks.push({doc,score,excerpt,part:1+start/480});
+      if(start+600>=chars.length) break;
+    }
+  }
+  // Give each document a chance before filling the shortlist with adjacent passages.
+  chunks.sort((a,b)=>b.score-a.score);
+  const seen=new Set<DocumentFile>();
+  const best:Passage[]=[], rest:Passage[]=[];
+  for(const chunk of chunks) {
+    (seen.has(chunk.doc)?rest:best).push(chunk);
+    seen.add(chunk.doc);
+  }
+  const remaining=[...rest,...best.slice(4)].sort((a,b)=>b.score-a.score);
+  return [...best.slice(0,4),...remaining].slice(0,12).sort((a,b)=>b.score-a.score);
+}
+
+export async function askDocuments(chunks:Passage[],question:string,signal:AbortSignal):Promise<Evidence[]> {
+  const selected=chunks.filter(c=>c.score>0).slice(0,4);
+  if(!selected.length) return [];
+  const response=await fetch('/api/v1/skills/file-search/answer',{
+    method:'POST',headers:{'X-Aether':'local','Content-Type':'application/json'},
+    body:JSON.stringify({question,passages:selected.map(c=>c.excerpt)}),signal
+  });
+  if(!response.ok) throw Error();
+  const {points}=await response.json();
+  const result:Evidence[]=[];
+  for(const {answer,quote,source} of points) {
+    const passage=selected[source-1];
+    if(Number.isInteger(source) && passage && typeof answer==='string' && typeof quote==='string' &&
+       quote.trim() && passage.excerpt.includes(quote)) result.push({answer,quote,passage});
+  }
+  return result;
 }

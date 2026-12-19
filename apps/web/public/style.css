@@ -175,7 +175,9 @@ dialog form button{display:inline-flex}
 .finder details{max-height:170px;overflow:auto}
 .finder details div,.hit-head{justify-content:space-between}
 .find-query input,.find-modes select{padding:10px;border:1px solid var(--edge);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
-.find-query input{flex:1}
+.find-query input{flex:1;min-width:0}
+.finder form input[type=checkbox]{width:auto;margin:0 6px 10px 0;accent-color:var(--accent)}
+.finder article mark{color:inherit;background:var(--wash);border-bottom:1px solid var(--accent)}
 .find-modes{margin:10px 0}
 .find-modes select{font-size:13px}
 .find-status{color:var(--accent);margin-top:12px}

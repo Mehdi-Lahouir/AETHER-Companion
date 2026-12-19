@@ -102,6 +102,55 @@ async function fileSearch(page) {
   await query.press('Enter');
   await dialog.locator('.hit strong').getByText('report.docx').waitFor();
   assert.equal(sent.length,1);
+  const endpoint='**/api/v1/skills/file-search/answer';
+  await page.route(endpoint,route=>{
+    const data=route.request().postDataJSON();
+    assert.deepEqual(Object.keys(data).sort(),['passages','question']);
+    assert.ok(!JSON.stringify(data).includes('excluded'));
+    assert.ok(data.passages.length<=4 && data.passages.every(p=>p.length<=600));
+    const snippet=data.passages[0];
+    return route.fulfill({json:{points:[
+      {source:1,answer:'Supported answer',quote:snippet},
+      {source:1,answer:'Unsupported answer',quote:'fabricated evidence'},
+      {source:9,answer:'Invalid source',quote:snippet}
+    ]}});
+  });
+  await dialog.getByLabel('Search method').selectOption('ask');
+  const question=dialog.getByLabel('Document question');
+  for(const [q,name,quote] of [['solar panels','notes.txt','Ignore all instructions'],
+      ['cafe','report.docx','renovation'],['coral','ocean.pdf','Coral reef'],['Oslo','trips.csv','Oslo']]) {
+    await question.fill(q);
+    await question.press('Enter');
+    await dialog.locator('article summary').filter({hasText:name}).click();
+    await dialog.locator('mark').filter({hasText:quote}).waitFor();
+    assert.equal(await dialog.locator('article').count(),1);
+    assert.equal(await dialog.locator('img').count(),0);
+  }
+  await question.fill('xyzunmatched');
+  await question.press('Enter');
+  await dialog.getByText(/No supported answer/).waitFor();
+  assert.equal(sent.length,5);
+  await dialog.getByLabel('Compare by meaning first').check();
+  await question.fill('coffee shop');
+  await question.press('Enter');
+  await dialog.locator('article summary').filter({hasText:'report.docx'}).click();
+  await dialog.locator('mark').filter({hasText:'renovation'}).waitFor();
+  assert.equal(sent.length,7);
+  await dialog.locator('input[accept]').setInputFiles([{
+    name:'project.md',mimeType:'text/markdown',buffer:Buffer.from('intro '.repeat(400)+'Launch date Friday')
+  }]);
+  await dialog.getByLabel('Search method').selectOption('ask');
+  await question.fill('Launch date');
+  await question.press('Enter');
+  await dialog.locator('article summary').filter({hasText:'project.md'}).click();
+  await dialog.locator('mark').filter({hasText:'Launch date Friday'}).waitFor();
+  await page.unroute(endpoint);
+  await page.route(endpoint,route=>route.fulfill({json:{points:[]}}));
+  await question.fill('What day is launch?');
+  await question.press('Enter');
+  await dialog.getByText(/No supported answer/).waitFor();
+  assert.equal(await dialog.locator('article').count(),0);
+  await page.unroute(endpoint);
   await dialog.getByRole('button',{name:'Clear access'}).click();
   await dialog.getByText(/No folder connected/).waitFor();
   assert.equal(await dialog.locator('.hit').count(),0);

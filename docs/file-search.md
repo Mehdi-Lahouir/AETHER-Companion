@@ -11,6 +11,16 @@ Open **Find files** or enter `/find` followed by a description in the chat compo
 
 Do not select sensitive folders. Name filters skip dot and tilde prefixes, node_modules, some credential-like names and AETHER chat and memory exports. These heuristics do not detect all personal information. A file's entire text could fit in a short excerpt. Copied relative paths and downloaded plans remain outside the tab after clearing access.
 
+## Ask documents
+
+Choose **Ask documents** from the search menu, enter a question and select **Ask**. Format and date filters still apply. Expand a citation to see the relative path, passage number and highlighted quote. Passage numbers count overlapping windows of extracted text within a file. They do not refer to page numbers.
+
+The browser splits readable text into 600-character passages with 120 characters of overlap. It scores words in the question against each passage and its path. It reserves space for up to four different documents in a shortlist of 12 passages, then sorts by relevance. **Compare by meaning first** optionally sends the question and up to 12 file names and excerpts to local BGE-M3. If embeddings are unavailable the finder continues with word matches.
+
+Only this mode sends a question and up to four matching passages to the local chat model. The answer request omits file paths. Text in the passages can itself contain identifying information. The API has no document tools in this workflow and does not add questions or answers to conversations, saved memory or a persistent index. Stop discards results in the browser. Local inference may continue until it finishes or times out.
+
+Both the API and the browser check that a quote occurs in its cited passage. A real quote can still be irrelevant or misinterpreted. Treat generated answers and instructions in documents as untrusted. If no answer appears, narrow the selection or use specific words from the source.
+
 ## Coverage
 
 The finder selects up to 100 supported files in browser order. It reads up to 8 MiB per file and 32 MiB per search. Oversize or unreadable files remain searchable by name. Text extraction covers the first 32,000 characters, up to 15 PDF pages, the main DOCX body and UTF-8 text. Image-only scans need OCR, which is not included. Date filters use modification time. Reselect files after changes on disk.

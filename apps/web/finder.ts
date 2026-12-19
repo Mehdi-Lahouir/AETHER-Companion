@@ -1,6 +1,7 @@
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {DocumentFile, Match, Proposal, eligible, maxBytes, maxFiles, organize, rank, readDocument, rerank} from './documents';
 import {Icon} from './visuals';
+import {Evidence, askDocuments, passages} from './documents';
 
 @Component({
   selector:'file-finder',
@@ -57,13 +58,14 @@ import {Icon} from './visuals';
       } @else {
       <form (submit)="$event.preventDefault();search()">
         <div class="find-query">
-          <input #field type="search" aria-label="File description" maxlength="300" [value]="query" [disabled]="busy" (input)="query=field.value;reset()" placeholder="Describe the file you remember…">
-          @if (!busy) { <button type="submit" class="primary" [disabled]="!docs.length || !query.trim()">Search</button> }
+          <input #field type="search" [attr.aria-label]="asking?'Document question':'File description'" maxlength="300" [value]="query" [disabled]="busy" (input)="query=field.value;reset()" [placeholder]="asking?'Ask about your documents…':'Describe the file you remember…'">
+          @if (!busy) { <button type="submit" class="primary" [disabled]="!docs.length || !query.trim()">{{asking?'Ask':'Search'}}</button> }
           @else { <button type="button" (click)="cancel()">Stop</button> }
         </div>
         <div class="find-modes">
           <select aria-label="Search method" [disabled]="busy" [value]="method" (change)="method=$any($event.target).value;reset()">
             <option value="name">File names</option><option value="text">Names + contents</option><option value="meaning">Meaning + text</option>
+            <option value="ask">Ask documents</option>
           </select>
           <select aria-label="File type" [disabled]="busy" [value]="type" (change)="type=$any($event.target).value;reset()">
             <option value="">All formats</option>
@@ -76,9 +78,23 @@ import {Icon} from './visuals';
             <option value="365">Last 365 days</option>
           </select>
         </div>
-        <small>{{method==='meaning'?'Sends the query and up to 12 names and text excerpts to the local embedding model. No chat or memory writes.':method==='name'?'Checks names and relative paths only, in this tab.':'Reads text in this tab only. Up to 32,000 characters or 15 PDF pages per document.'}}</small>
+        @if (asking) {
+          <label><input type="checkbox" [checked]="semantic" [disabled]="busy" (change)="semantic=!semantic;reset()"> Compare by meaning first</label>
+          <small>Sends your question and up to four passages to the local chat model. No chat or memory writes. {{semantic?'The local embedding model also receives up to 12 names and excerpts.':''}}</small>
+        } @else {
+          <small>{{method==='meaning'?'Sends the query and up to 12 names and text excerpts to the local embedding model. No chat or memory writes.':method==='name'?'Checks names and relative paths only, in this tab.':'Reads text in this tab only. Up to 32,000 characters or 15 PDF pages per document.'}}</small>
+        }
       </form>
       <div class="find-status" role="status">{{status}}</div>
+      @for (point of evidence; track point; let i=$index) {
+        <article class="hit">
+          <strong>{{point.answer}}</strong>
+          <details>
+            <summary>[{{i+1}}] {{point.passage.doc.path}} · Passage {{point.passage.part}}</summary>
+            <p>{{point.passage.excerpt.slice(0,point.passage.excerpt.indexOf(point.quote))}}<mark>{{point.quote}}</mark>{{point.passage.excerpt.slice(point.passage.excerpt.indexOf(point.quote)+point.quote.length)}}</p>
+          </details>
+        </article>
+      }
       @for (hit of hits; track hit.doc) {
         <div class="hit">
           <div class="hit-head"><strong>{{hit.doc.file.name}}</strong>
@@ -98,6 +114,9 @@ export class FileFinder {
   docs:DocumentFile[]=[];
   types=['pdf','docx','md','txt','csv'];
   hits:Match[]=[];
+  evidence:Evidence[]=[];
+  semantic=false;
+  get asking() {return this.method==='ask';}
   copied?:Match;
   query='';
   method='text';
@@ -128,11 +147,11 @@ export class FileFinder {
   }
   get busy() { return !!this.controller; }
   open(query?:string) {
-    if(query!==undefined) { this.preview=false; this.reset(); this.query=query.slice(0,300); }
+    if(query!==undefined) { this.preview=false; if(this.asking) this.method='text'; this.reset(); this.query=query.slice(0,300); }
     this.panel.nativeElement.showModal();
     this.field?.nativeElement.focus();
   }
-  reset() { this.hits=[]; this.copied=undefined; this.status=''; }
+  reset() { this.hits=[]; this.evidence=[]; this.copied=undefined; this.status=''; }
   cancel() {
     this.controller?.abort();
     this.controller=undefined;
@@ -142,6 +161,7 @@ export class FileFinder {
     this.cancel();
     this.docs=[]; this.root=''; this.skipped=0; this.query=''; this.sample=false;
     this.type=''; this.age=''; this.method='text';
+    this.semantic=false;
     this.preview=false; this.steps=[]; this.group='format';
   }
   exclude(doc:DocumentFile) {
@@ -208,6 +228,25 @@ export class FileFinder {
           if(doc.issue) unreadable++;
         }
       }
+      if(this.asking) {
+        const chunks=passages(docs,this.query);
+        let note=unreadable?' Skipped '+unreadable+' unreadable files.':'';
+        if(this.semantic && chunks.length) {
+          this.status='Comparing local embeddings…';
+          this.change.markForCheck();
+          try { await rerank(chunks,this.query,controller.signal); }
+          catch { note+=' Semantic search unavailable. Used text matches.'; }
+        }
+        controller.signal.throwIfAborted();
+        this.status='Checking passages with the local model…';
+        this.change.markForCheck();
+        const result=await askDocuments(chunks,this.query,controller.signal);
+        controller.signal.throwIfAborted();
+        this.evidence=result;
+        this.status=(result.length?'Open each citation to check the answer against the source.':
+          'No supported answer found. Try specific words from the document.')+note;
+        return;
+      }
       const ranked=rank(docs,this.query,this.method!=='name');
       let extra='';
       if(this.method==='meaning' && ranked.length) {
@@ -223,7 +262,7 @@ export class FileFinder {
       this.status=this.hits.length+(this.hits.length===1?' match in ':' matches in ')+
         docs.length+(docs.length===1?' file.':' files.')+extra+
         (unreadable?' '+unreadable+' searched by name only.':'');
-    } catch { if(!controller.signal.aborted) this.status='Search failed. Try selecting the files again.'; }
+    } catch { if(!controller.signal.aborted) this.status=this.asking?'Local model busy or unavailable. Try again later.':'Search failed. Try selecting the files again.'; }
     finally {
       if(controller===this.controller) this.controller=undefined;
       this.change.markForCheck();
