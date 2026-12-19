@@ -30,6 +30,26 @@ POST /api/chat requires application/json and X-Aether set to local. Optional `pr
 
 Mode defaults to think. Other values are challenge, decide, plan and create. The adapter reserves room for generation by dropping older pairs using a UTF-8 byte estimate. This is a heuristic. Token counts depend on the language and tokenizer.
 
+## Personal workspace
+
+All routes below require `X-Aether: local` and return no-store responses. Workspace operations use PostgreSQL directly and require no model. GET `/api/v1/workspace` returns the project list with nested items and a revision per project.
+
+| Method | Path under `/api/v1/workspace` | Body |
+| --- | --- | --- |
+| POST | Base path | Project title and optional description |
+| PUT | `/{project}` | Full project fields and revision |
+| POST | `/{project}/items` | Item fields and project revision |
+| PUT | `/{project}/items/{item}` | Full item fields and project revision |
+| POST | `/{project}/entries` | Journal fields and project revision |
+| PUT | `/{project}/entries/{entry}` | Full journal fields and project revision |
+| DELETE | `/{project}`, `/{project}/items/{item}` or `/{project}/entries/{entry}` | Project revision |
+
+Titles accept 1–120 characters and descriptions up to 2,000. Items have a required `kind` of `task`, `milestone` or `goal`. Priority is `high`, `normal` or `low`. Status is `todo`, `active` or `done`. The optional `due` date uses YYYY-MM-DD or null.
+
+Each project also contains an `entries` array, newest first. Entries include `title`, `description`, `kind` and a server-generated creation timestamp. For `note` and `idea` entries, omit `choice` and `alternatives` or send empty strings. A `decision` requires `alternatives` (up to 2,000 characters), `choice` (up to 500 characters) and a rationale in `description`.
+
+Each successful write after creation increments the project revision. Retrieve the new revision before the next write. A stale revision returns 409. An item or entry outside the requested project returns 404 and rolls back the revision change. Deleting a project cascades to its items and journal entries.
+
 ## Local history
 
 All routes below require the same X-Aether header, including reads. The base path is `/api/v1/conversations`. Responses disable caching.

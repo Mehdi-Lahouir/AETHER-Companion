@@ -14,6 +14,7 @@ export const template = `
       <ae-icon name="plus"/>New chat <kbd>Alt N</kbd>
     </button>
     <memory-center (changed)="clearRecall()"/>
+    <button class="memory-link" (click)="workspace.open()"><ae-icon name="plan"/>Workspace</button>
     <button class="memory-link" (click)="finder.open()"><ae-icon name="folder"/>Find files
       @if (finder.docs.length) { <small>{{finder.docs.length}}</small> }
     </button>
@@ -147,11 +148,13 @@ export const template = `
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
   <file-finder #finder/>
+  <personal-workspace #workspace/>
   <dialog #shortcuts aria-label="File shortcuts" class="shortcuts">
     <div class="title">File shortcuts<button class="icon" title="Close shortcuts" (click)="shortcuts.close()"><ae-icon name="close"/></button></div>
     <p>Try these in the message box. A folder icon shows when the request will stay outside chat.</p>
     <ul>
       <li>Find my files about solar panels</li>
+      <li>What should I work on today?</li>
       <li>Search my library for invoices</li>
       <li>Ask my library when the contract expires</li>
       <li>Research my library: Compare the two project deadlines</li>

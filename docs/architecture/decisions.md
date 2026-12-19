@@ -34,3 +34,9 @@ Each run permits one plan generation (192 output tokens), at most three serial s
 Select one role and one model per chat turn after admission and memory recall. Base the choice on the latest user text, thinking mode, explicit preference and resource policy. Only server configuration supplies model tags. Check a specialist's installed tag before generation. Preserve the role instructions on fallback and report the decision in the stream. Never retry a partially streamed reply on another model.
 
 Automatic routing uses a small English and French phrase list. The coding role takes precedence when a prompt matches both specializations. The manual preference applies to the browser tab and can also change the model used for regeneration. No role grants execution privileges. The existing single inference slot, governor checks, timeout and generation budget apply to every chat model.
+
+## 010 Personal workspace
+
+Projects, work items and journal entries use the local PostgreSQL connection independently of model status. A project and its children share one revision. Every mutation checks that revision inside the write transaction, including deletion of child records. Foreign keys scope child records and cascade project deletion. Journal entries are separate from work items so notes and decisions never affect progress.
+
+The browser compares date-only deadlines with its local calendar day. Today opens without a model call and orders work by deadline group, priority, date and title. Nothing in the workspace is automatically supplied to chat or memory.

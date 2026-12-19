@@ -7,6 +7,7 @@ import {Icon, Wave} from './visuals';
 import {MemoryCenter} from './memory';
 import {FileFinder} from './finder';
 import {FileOrganizer} from './organizer';
+import {PersonalWorkspace} from './workspace';
 import {localRequest} from './commands';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
@@ -52,12 +53,13 @@ type Status = {
 @Component({
   selector: 'companion-root',
   standalone: true,
-  imports: [Icon, Wave, MemoryCenter, FileFinder, FileOrganizer],
+  imports: [Icon, Wave, MemoryCenter, FileFinder, FileOrganizer, PersonalWorkspace],
   template
 })
 class Companion implements OnDestroy {
   @ViewChild(FileFinder) finder!: FileFinder;
   @ViewChild(FileOrganizer) organizer!: FileOrganizer;
+  @ViewChild(PersonalWorkspace) workspace!: PersonalWorkspace;
   get request() { return localRequest(this.current.draft); }
   get canSend() {
     if(this.locked || !this.current.draft.trim()) return false;
@@ -256,6 +258,7 @@ class Companion implements OnDestroy {
     if(command) {
       this.error='';
       switch(command.kind) {
+        case 'workspace': this.workspace.open(command.today); break;
         case 'find': this.finder.find(command.query); break;
         case 'library': this.finder.library.open(command.query,command.ask); break;
         case 'research': this.finder.library.open(command.query,false,true); break;

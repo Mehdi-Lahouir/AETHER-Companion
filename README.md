@@ -22,6 +22,17 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 - **See what your computer is doing.** Open the routing menu or status indicator to check CPU, free memory, model placement and queue activity.
 - **Choose a resource budget.** The Rust Resource Governor checks capacity before generation. One request runs at a time and one more can wait up to 90 seconds.
 - **Find a document.** Choose files in the browser, search their contents and preview an organization plan without changing the originals.
+- **Plan the day.** Track projects, goals, milestones and tasks in a local workspace that works when the model is offline.
+
+### Personal workspace
+
+Open **Workspace → New project** or type `/workspace`. Add a title and optional description, then select **New item** to create a task, goal or milestone. Set priority, status and an optional due date. Use the circle beside an item to complete it or reopen it. The progress bar counts all three item types equally.
+
+Type `/today` or *What should I work on today?* to see open items across projects. Overdue items appear first, followed by those due today, future deadlines and undated work. Within each group, higher priority comes first, then earlier dates. The browser uses its local calendar. Refresh after midnight or to see changes from another tab.
+
+Open **Journal** and select a project to capture notes, ideas and decisions. For each decision, record the options considered, the chosen option and the rationale. Journal entries appear newest first and do not affect progress or the Today list.
+
+Edit a project, item or journal entry to find its delete button. Confirming project deletion removes every item and journal entry in that project. The workspace shares the local database with other users of this app. Temporary chat does not disable workspace saves.
 
 ### File shortcuts in chat
 
@@ -186,6 +197,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
+| Workspace | PostgreSQL stores projects, tasks, milestones, goals, deadlines and journal entries. These records stay out of chat prompts and memory retrieval. |
 | Document library | Explicitly saved base names, timestamps, extracted passages and optional embeddings live in PostgreSQL. Remove snapshots separately from file selections, conversations and memories. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
 | Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. Ask documents sends the question and selected passages to local inference without saving them to chat or memory. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
@@ -253,7 +265,7 @@ flowchart LR
 
 The app container serves both the Angular bundle and the API. Start with the [architecture decisions](docs/architecture/decisions.md), [HTTP and streaming contract](docs/contract.md) or [milestone acceptance criteria](docs/plan.md).
 
-Run the checks from the repository root with the app running. The browser suite uses simulated status and model responses with a real PostgreSQL database at desktop and mobile widths. It creates and removes uniquely named test chats and document snapshots.
+Run the checks from the repository root with the app running. The browser suite uses simulated status and model responses with a real PostgreSQL database at desktop and mobile widths. It creates and removes uniquely named test chats, document snapshots and projects.
 
 ```sh
 docker compose config --quiet
@@ -261,6 +273,12 @@ docker compose build governor
 docker build --target checks --output type=cacheonly .
 docker build --target browser -t aether-companion-browser .
 docker run --rm --network "container:$(docker compose ps -q app)" aether-companion-browser
+```
+
+Run the workspace integration test from PowerShell to check persistence, stale edits, project isolation and deletion. It creates disposable projects and needs no model.
+
+```powershell
+Get-Content -Raw -Encoding utf8 tests/workspace_integration.py | docker compose exec -T app python -
 ```
 
 With both local models provisioned, run the live library check from PowerShell. It creates a disposable snapshot, indexes it, verifies a cited answer and checks that removal clears the stored passages and embeddings.
@@ -285,7 +303,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include evaluating research coverage across larger libraries and adding a personal workspace for projects and tasks. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include recurring goal reviews, linking conversations to projects and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

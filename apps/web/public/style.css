@@ -20,7 +20,7 @@ button:disabled{cursor:default;opacity:.55}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 ae-icon,ae-icon svg{display:block;width:18px;height:18px;flex:none}
 .icon{padding:8px;color:var(--muted);justify-content:center;flex:none}
-nav{display:none;flex-direction:column;background:var(--rail);border-right:1px solid var(--edge);width:264px;flex:none;padding:0 17px 18px}
+nav{display:none;flex-direction:column;background:var(--rail);border-right:1px solid var(--edge);width:264px;flex:none;padding:0 17px 18px;overflow-y:auto}
 .open nav{display:flex}
 .brand,header{height:80px;flex:none}
 .brand{font-size:17px;font-weight:800;letter-spacing:3.2px;padding:0 2px 0 7px}
@@ -33,7 +33,7 @@ kbd{font:500 11px Manrope;border:1px solid #9a87fa47;padding:2px 5px;border-radi
 .search input,textarea,textarea:focus-visible{outline:none;padding:0;width:100%}
 ::placeholder{color:var(--muted);opacity:1}
 h2{font-size:11px;letter-spacing:1.55px;color:var(--muted);text-transform:uppercase;margin:25px 12px 12px}
-.history{overflow:auto;flex:1}
+.history{overflow:auto;flex:1;min-height:84px}
 .row{border-radius:9px;gap:0;margin-bottom:3px;color:var(--muted)}
 .row:hover,.selected{background:var(--soft);color:var(--text)}
 .row button:first-child{flex:1;text-align:left;font-size:13px}

@@ -16,6 +16,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import library
 import routing
+import workspace
 from history import Mode, local, router
 from memory import embed, recall
 from memory import router as memory_router
@@ -24,6 +25,7 @@ app = FastAPI()
 app.include_router(router)
 app.include_router(memory_router)
 app.include_router(library.router)
+app.include_router(workspace.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 model = routing.DEFAULT
 runtime = "http://ollama:11434/api"

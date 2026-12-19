@@ -11,6 +11,94 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function workspaceTest(page) {
+  const project='Project '+crypto.randomUUID().slice(0,12);
+  const panel=page.getByRole('dialog',{name:'Personal workspace'});
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  const field=name=>panel.getByLabel(name,{exact:true});
+  const row=title=>panel.locator('.entry').filter({hasText:title});
+  const offline=route=>route.fulfill({json:{state:'offline',model:'test',metrics:{allowed:false}}});
+  await page.route('**/api/status',offline);
+  await page.reload();
+  await page.getByText('Waiting for Ollama…',{exact:true}).waitFor();
+  await submitLocal(page,'/workspace','Open workspace');
+  await button('New project').click();
+  await field('Title').fill(project);
+  await field('Description').fill('Browser workspace smoke test');
+  const created=page.waitForResponse(r=>r.url().endsWith('/api/v1/workspace') && r.request().method()==='POST');
+  await button('Save project').click();
+  const key=(await (await created).json()).id;
+  try {
+    await exerciseWorkspace();
+  } finally {
+    const url='http://127.0.0.1:8000/api/v1/workspace';
+    const headers={'X-Aether':'local'};
+    const remaining=(await (await page.request.get(url,{headers})).json()).find(p=>p.id===key && p.title===project);
+    if(remaining) await page.request.delete(url+'/'+key,{headers,data:{revision:remaining.revision}});
+  }
+  async function exerciseWorkspace() {
+    await panel.locator('.summary').getByText(project).waitFor();
+    const today=await page.evaluate(()=>new Date().toLocaleDateString('sv-SE'));
+    for(const [type,priority,due] of [['task','high',today],['goal','normal',''],['milestone','low','2001-02-03']]){
+      await button('New item').click();
+      await field('Title').fill(project+' '+type);
+      await field('Type').selectOption(type);
+      await field('Priority').selectOption(priority);
+      if(due) await field('Due date').fill(due);
+      await button('Save item').click();
+      await row(project+' '+type).waitFor();
+    }
+    await panel.getByText('0 of 3 complete · 0%').waitFor();
+    await button('Journal').click();
+    await button('New decision').click();
+    await field('Title').fill('Choose a platform');
+    assert.ok(await button('Save decision').isDisabled());
+    await field('Options considered').fill('Local or hosted');
+    await field('Chosen option').fill('Local');
+    await field('Rationale').fill('Works offline');
+    await button('Save decision').click();
+    await row('Choose a platform').getByText(/Works offline/).waitFor();
+    await panel.getByText('0 of 3 complete · 0%').waitFor();
+    await page.reload();
+    await submitLocal(page,'What should I work on today?','Open Today');
+    const items=panel.locator('.entry').filter({hasText:project});
+    await row(project+' task').getByText('Due today').waitFor();
+    assert.deepEqual(await items.locator('strong').allTextContents(),['milestone','task','goal'].map(t=>project+' '+t));
+    await row(project+' milestone').getByText(/Overdue/).waitFor();
+    await button('Complete '+project+' task').click();
+    await row(project+' task').waitFor({state:'detached'});
+    await button('Projects').click();
+    await field('Current project').selectOption({label:project});
+    await panel.getByText('1 of 3 complete · 33%').waitFor();
+    await button('Journal').click();
+    await row('Choose a platform').getByTitle('Edit entry').click();
+    await button('Delete decision').click();
+    await button('Confirm deletion').click();
+    await panel.getByText(/Save a note, capture an idea/).waitFor();
+    await button('Projects').click();
+    await button('Reopen '+project+' task').click();
+    await panel.getByText('0 of 3 complete · 0%').waitFor();
+    await row(project+' task').getByTitle('Edit item').click();
+    await field('Status').selectOption('active');
+    await button('Save item').click();
+    await row(project+' task').getByText(/In progress/).waitFor();
+    await row(project+' goal').getByTitle('Edit item').click();
+    await button('Delete item').click();
+    await button('Confirm deletion').click();
+    await panel.getByText('0 of 2 complete · 0%').waitFor();
+    await panel.getByTitle('Edit project').click();
+    await button('Delete project').click();
+    await button('Keep').click();
+    await button('Delete project').click();
+    await button('Confirm deletion').click();
+    await button('New project').waitFor();
+    assert.equal(await panel.getByText(project,{exact:true}).count(),0);
+    await panel.getByTitle('Close workspace').click();
+    await page.unroute('**/api/status',offline);
+    await page.reload();
+  }
+}
+
 async function researchTest(page) {
   const library=page.getByRole('dialog',{name:'Document library'});
   const list='**/api/v1/library',search=list+'/search',answer='**/api/v1/skills/file-search/answer';
@@ -369,6 +457,7 @@ async function fileSearch(page) {
         return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({route:info})+'\n'+JSON.stringify({delta})+'\n{"done":true}\n'});
       });
       await page.goto('http://127.0.0.1:8000');
+      await workspaceTest(page);
       await researchTest(page);
       await localCommands(page);
       assert.equal(calls,0);
