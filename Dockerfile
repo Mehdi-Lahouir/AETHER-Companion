@@ -9,6 +9,10 @@ RUN cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/p
 RUN cp node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2 public/manrope.woff2 && cp node_modules/@fontsource-variable/manrope/LICENSE public/manrope-license.txt
 RUN npx tsc --strict --experimentalDecorators --noEmit --target es2022 --moduleResolution bundler --module esnext main.ts && npx esbuild main.ts --bundle --minify --tsconfig=tsconfig.json --outfile=public/app.js
 
+FROM web AS review-test
+COPY apps/web/test/review.cjs .
+RUN npx esbuild review.ts --platform=node --format=cjs --outfile=review.js && node review.cjs
+
 FROM node:22-alpine AS browser
 WORKDIR /tests
 RUN apk add --no-cache chromium && npm install --no-audit --no-fund playwright-core@1.56.1
@@ -32,7 +36,7 @@ RUN pip install ruff mypy pytest
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
 COPY --chmod=0644 apps/organizer/*.py .
-COPY --from=web /web/public public
+COPY --from=review-test /web/public public
 RUN ruff check && mypy --strict main.py history.py memory.py library.py routing.py workspace.py project_context.py service.py && pytest -q
 
 FROM base

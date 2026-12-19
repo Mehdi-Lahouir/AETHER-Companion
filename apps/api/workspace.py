@@ -83,7 +83,7 @@ def overview(conn: DB) -> list[dict[str, object]]:
         SELECT p.id,p.title,p.description,p.revision,
             COALESCE((SELECT json_agg(json_build_object(
                 'id',i.id,'title',i.title,'description',i.description,'kind',i.kind,
-                'status',i.status,'priority',i.priority,'due',i.due
+                'status',i.status,'priority',i.priority,'due',i.due,'updated_at',i.updated_at
             ) ORDER BY i.created,i.id) FROM work_items i WHERE i.project=p.id), '[]'::json) AS items,
             COALESCE((SELECT json_agg(json_build_object(
                 'id',e.id,'title',e.title,'description',e.description,'kind',e.kind,
@@ -185,7 +185,7 @@ def edit_item(key: UUID, item: UUID, body: Item, conn: DB) -> dict[str, UUID]:
     reserve(conn, key, body.revision)
     result = conn.execute(text("""
         UPDATE work_items SET title=:title,description=:description,kind=:kind,
-            priority=:priority,status=:status,due=:due
+            priority=:priority,status=:status,due=:due,updated_at=now()
         WHERE id=:id AND project=:project RETURNING id
     """), {"id": item, "project": key, **body.model_dump()})
     if not result.first():

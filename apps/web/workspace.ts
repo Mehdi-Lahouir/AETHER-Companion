@@ -1,6 +1,7 @@
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {Icon} from './visuals';
 import {Approval, PersonalPlanner} from './planner';
+import {localDate, reviewProjects} from './review';
 
 type Details={title:string;description:string};
 type Fields=Details & {
@@ -9,7 +10,7 @@ type Fields=Details & {
   due:string|null;
   status:'todo'|'active'|'done';
 };
-export type Item=Fields & {id:string};
+export type Item=Fields & {id:string;updated_at:string};
 type JournalFields=Details & {kind:'note'|'idea'|'decision';alternatives:string;choice:string};
 type Entry=JournalFields & {id:string;created:string};
 export type Project=Details & {id:string;revision:number;items:Item[];entries:Entry[]};
@@ -17,11 +18,6 @@ type Draft={project?:Project;item?:Item;entry?:Entry;fields:Details|Fields|Journ
 type Row={project:Project;item:Item};
 const priority={high:0,normal:1,low:2};
 const states={todo:'To do',active:'In progress',done:'Done'};
-
-function localDate(){
-  const now=new Date();
-  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
-}
 
 @Component({
   selector:'personal-workspace',standalone:true,imports:[Icon,PersonalPlanner],
@@ -35,6 +31,9 @@ function localDate(){
     .summary{justify-content:space-between}
     .summary strong{font-size:18px}
     .summary b{color:var(--accent)}
+    .review-link{width:100%;justify-content:space-between;text-align:left;white-space:normal}
+    .review-link span{min-width:0;overflow-wrap:anywhere}
+    .review-link b{flex:none}
     .track{height:6px;margin:12px 0 6px}
     .entry{border-bottom:1px solid var(--edge);padding:12px 0}
     .content{flex:1;min-width:0}
@@ -106,6 +105,41 @@ function localDate(){
           </div>
         }
       </form>
+    } @else if (reviewing) {
+      <div class="bar">
+        <button [disabled]="busy" (click)="reviewing=false;buildRows()">Back to workspace</button>
+        <button [disabled]="busy" (click)="refresh()">Refresh</button>
+      </div>
+      <h3>Project review</h3>
+      <label>Scope<select aria-label="Review scope" [disabled]="busy" (change)="reviewScope=$any($event.target).value;buildRows()">
+        <option value="" [selected]="!reviewScope">All projects</option>
+        @for(p of projects;track p.id){<option [value]="p.id" [selected]="p.id===reviewScope">{{p.title}}</option>}
+      </select></label>
+      @if(!busy && !message){
+        @if(review.first;as focus){
+          <div class="overview">
+            <small>Suggested focus · {{focus.project.title}}</small>
+            <strong>{{focus.item.title}}</strong>
+            <div class="copy">{{focus.reason}} · {{focus.item.priority}} priority</div>
+            {{review.action}}
+          </div>
+          @for(group of review.groups;track group.title){
+            <h4>{{group.title}} · {{group.rows.length}}</h4>
+            @for(row of group.rows;track row.item.id){
+              <div class="entry">
+                <div class="content">
+                  <small>{{row.project.title}} · {{row.item.kind}} · {{row.item.priority}} priority</small>
+                  <strong>{{row.item.title}}</strong>
+                  <small class="urgent">{{row.reason}}</small>
+                  <small>{{states[row.item.status]}} · {{row.item.due || 'No deadline'}}</small>
+                </div>
+                <button title="Edit item" (click)="itemEdit(row.project,row.item)">Edit</button>
+              </div>
+            }
+          }
+        } @else {<p>Nothing needs attention in this review.</p>}
+        <div class="note">As of {{today}} · Open items overdue or due within seven days, plus goals unchanged for at least 14 days. Earlier deadline groups come first, then higher priority. Each item appears once.</div>
+      }
     } @else {
       <div class="switcher">
         <button [attr.aria-pressed]="todayView" [disabled]="busy" (click)="switchView(true)">Today</button>
@@ -122,6 +156,11 @@ function localDate(){
         <button class="primary" [disabled]="busy || !projects.length" (click)="beginPlan()"><ae-icon name="star"/>AI planner</button>
         <button [disabled]="busy" (click)="refresh()">Refresh</button>
       </div>
+      @if(!busy && !message && projects.length){
+        <button class="review-link primary" (click)="beginReview()">
+          <span>Project review · {{review.count}} flagged across projects</span><b>Review →</b>
+        </button>
+      }
       @if (todayView) {
         <div class="overview">
           <div class="summary"><strong>{{dayLabel}}</strong><b>{{rows.length}} open</b></div>
@@ -193,6 +232,9 @@ export class PersonalWorkspace {
   todayView=false;
   journal=false;
   planning=false;
+  reviewing=false;
+  reviewScope='';
+  review=reviewProjects([],localDate());
   entryKinds:JournalFields['kind'][]=['note','idea','decision'];
   today=localDate();
   dayLabel='';
@@ -218,13 +260,20 @@ export class PersonalWorkspace {
   }
   created(entry:Entry){return new Date(entry.created).toLocaleDateString(undefined,{dateStyle:'medium'});}
 
-  open(today=false,planner=false){
+  open(today=false,planner=false,review=false){
     this.cancelEdit();
+    this.reviewing=review;
+    this.reviewScope='';
     this.planning=false;
     this.journal=false;
     this.todayView=today;
     this.panel.nativeElement.showModal();
     void this.update().then(()=>{if(planner && !this.message && this.panel.nativeElement.open) this.beginPlan();});
+  }
+  beginReview(){
+    this.reviewing=true;
+    this.reviewScope='';
+    this.buildRows();
   }
   beginPlan(){
     this.today=localDate();
@@ -266,6 +315,8 @@ export class PersonalWorkspace {
   }
   buildRows(){
     this.today=localDate();
+    if(!this.reviewing || !this.projects.some(p=>p.id===this.reviewScope)) this.reviewScope='';
+    this.review=reviewProjects(this.projects.filter(p=>!this.reviewScope || p.id===this.reviewScope),this.today);
     this.dayLabel=new Date().toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'});
     const projects=this.todayView?this.projects:this.current?[this.current]:[];
     const rows=projects.flatMap(project=>project.items.map(item=>({project,item})));
@@ -335,7 +386,7 @@ export class PersonalWorkspace {
     void this.update(async()=>{await this.request(path,'DELETE',{revision:project.revision});});
   }
   toggle({project,item}:Row){
-    const {id,...fields}=item;
+    const {id,updated_at,...fields}=item;
     void this.update(async()=>{
       await this.request('/'+project.id+'/items/'+id,'PUT',{
         ...fields,revision:project.revision,status:item.status==='done'?'todo':'done'

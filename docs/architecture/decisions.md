@@ -54,3 +54,11 @@ Goal suggestions become ordinary tasks only on explicit approval. The write tran
 Each saved conversation can reference one reviewed project selection. The preview and inference paths share a resolver. A project revision covers the entire workspace record, so even an edit to an unselected task requires renewed review. Snapshot passages are immutable. Deleting a project or selected snapshot cascades to the link alone.
 
 The model receives bounded evidence in the user message with instructions to treat source text as untrusted. It has no workspace write tools. Linked turns skip memory recall and proposals. History keeps the original prompt and answer, which may quote the evidence. Unlinking stops future retrieval while leaving earlier messages available to the chat.
+
+## 013 Project reviews
+
+The workspace derives the review from its existing read. No scheduler, extra database query or model call runs in the background. The browser converts timestamps to local dates before measuring calendar-day differences. This keeps the seven-day deadline window and fourteen-day inactivity threshold stable across daylight saving transitions.
+
+An item save resets its activity timestamp. Edits to other items, project details and journal entries leave it unchanged. Existing rows start at migration time because the database previously recorded only creation dates. A quiet goal indicates no recent edits to that record. It cannot establish whether the user worked on the goal elsewhere.
+
+Open items appear once in the earliest applicable group. Within a group, higher priority comes first, then earlier deadlines or longer inactivity, then title and ID. The first row supplies the suggested focus. Editing uses the same revision checks as the standard workspace.

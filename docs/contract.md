@@ -50,6 +50,8 @@ Each project also contains an `entries` array, newest first. Entries include `ti
 
 Each successful write after creation increments the project revision. Retrieve the new revision before the next write. A stale revision returns 409. An item or entry outside the requested project returns 404 and rolls back the revision change. Deleting a project cascades to its items and journal entries.
 
+Each work item includes a read-only `updated_at` timestamp with a time zone. The server sets it on creation and every successful item update, including completion and reopening. Omit it from write requests. Project reviews use the existing workspace response and the browser's local calendar.
+
 ## Personal planner
 
 POST `/api/v1/planner/day` and `/api/v1/planner/goal` require `X-Aether: local`. Both accept a local `today` date in YYYY-MM-DD format and an `items` array. Each item contains only `title`, `kind`, `priority`, open `status` and nullable `due`. Extra fields are rejected. The endpoints have no database dependency.

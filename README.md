@@ -34,6 +34,14 @@ Open **Journal** and select a project to capture notes, ideas and decisions. For
 
 Edit a project, item or journal entry to find its delete button. Confirming project deletion removes every item and journal entry in that project. The workspace shares the local database with other users of this app. Temporary chat does not disable workspace saves.
 
+### Project review
+
+Open **Workspace** to see how many items need attention. Select **Review** or type `/review` or *What needs my attention?* to see a suggested starting point and the reason it came first. Filter by project to focus on one area.
+
+The review lists overdue work, items due today, deadlines in the next seven calendar days and open goals unchanged for at least 14 days. Higher priority wins within each group. A goal with a deadline and an inactivity flag appears once with both reasons. Completed items stay out of the review.
+
+The browser builds the review locally when you open the workspace. Use **Refresh** after midnight or after edits in another tab. There are no background alerts, model calls or automatic edits. For existing goals, inactivity tracking begins when the database upgrade runs. Saving the goal resets its timer.
+
 ### Chat with a project
 
 1. Select **+ Project** above the message box and choose a workspace project. Only its title is included by default.
@@ -328,7 +336,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include recurring goal reviews and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include opt-in review reminders and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

@@ -36,8 +36,10 @@ try:
     assert client.put(url + "/" + second + "/items/" + item, json=fields).status_code == 404
     assert snapshot(second)["revision"] == 0
     assert snapshot(first)["items"][0]["due"] == fields["due"]
+    before = snapshot(first)["items"][0]["updated_at"]
     client.put(path + "/items/" + item, json=fields | {"revision": 1, "status": "done"}).raise_for_status()
     assert snapshot(first)["items"][0]["status"] == "done"
+    assert snapshot(first)["items"][0]["updated_at"] > before
     decision = {"kind": "decision", "title": "Deployment", "choice": "Local",
                 "alternatives": "Local or hosted", "description": "Works offline", "revision": 2}
     entry = client.post(path + "/entries", json=decision).raise_for_status().json()["id"]
