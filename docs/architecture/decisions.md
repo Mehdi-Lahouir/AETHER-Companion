@@ -28,3 +28,9 @@ Treat model text as untrusted text. Chat has no action tools. The [optional orga
 Use explicit opt-in for multi-step questions. The browser coordinates a fixed sequence of planning, review, text retrieval and cited answering. The planner and answer model have no tools. Only the browser issues library search requests using reviewed strings. The planner cannot select a route, delegate another task or change the search scope.
 
 Each run permits one plan generation (192 output tokens), at most three serial searches and one answer generation (768 output tokens). Both model calls use the existing governor and generation lock. The browser allows 220 seconds for planning and 250 seconds for execution, excluding human review. There are no automatic retries or recursive calls. Run details stay in the current panel.
+
+## 009 Chat routing
+
+Select one role and one model per chat turn after admission and memory recall. Base the choice on the latest user text, thinking mode, explicit preference and resource policy. Only server configuration supplies model tags. Check a specialist's installed tag before generation. Preserve the role instructions on fallback and report the decision in the stream. Never retry a partially streamed reply on another model.
+
+Automatic routing uses a small English and French phrase list. The coding role takes precedence when a prompt matches both specializations. The manual preference applies to the browser tab and can also change the model used for regeneration. No role grants execution privileges. The existing single inference slot, governor checks, timeout and generation budget apply to every chat model.

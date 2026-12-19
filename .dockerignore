@@ -4,6 +4,9 @@
 !native
 !native/**
 **/private
+**/.ollama
+**/*.gguf
+**/*.gguf.partial
 **/.env*
 **/*.key
 **/*.pem

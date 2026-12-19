@@ -52,7 +52,7 @@ export const template = `
   <main>
     <header>
       @if (!sidebar) { <button class="icon" title="Open sidebar" (click)="sidebar=true"><ae-icon name="panel"/></button> }
-      <button class="model" (click)="system.showModal()"><ae-icon name="chip"/>{{status?.model || 'Connecting'}}<ae-icon name="down"/></button>
+      <button class="model" title="Model routing" (click)="system.showModal()"><ae-icon name="chip"/>AETHER · {{preference}}<ae-icon name="down"/></button>
       <div class="tools">
         @if (messages.length) {
           <button class="icon" title="Export chat as JSON" [disabled]="locked" (click)="exportChat()"><ae-icon name="export"/></button>
@@ -79,6 +79,9 @@ export const template = `
           } @else {
             <div class="assistant">
               <strong class="name"><ae-icon name="star"/>AETHER · {{item.mode}}</strong>
+              @if (item.route; as route) {
+                <small class="route-info">{{route.role}} · {{route.model}} · {{route.fallback?'Fallback · ':''}}{{route.reason}}</small>
+              }
               @if (item.notes?.length) {
                 <details class="recall"><summary>Saved notes supplied · {{item.notes?.length}}</summary>
                   @for (note of item.notes; track note) { <div>{{note}}</div> }
@@ -162,7 +165,21 @@ export const template = `
   <dialog #system>
     <div class="title">System status<button class="icon" title="Close" (click)="system.close()"><ae-icon name="close"/></button></div>
     @if (status; as s) {
-      <p>Model <b>{{s.model}} · {{s.state}}</b></p>
+      <label class="routing">Chat routing
+        <select aria-label="Chat routing" [disabled]="locked" [value]="preference" (change)="preference=$any($event.target).value">
+          <option value="auto">Automatic</option>
+          <option value="general">Default model</option>
+          <option value="coding">Coding</option>
+          <option value="reasoning">Advanced reasoning</option>
+        </select>
+      </label>
+      <small>Applies to chats in this tab. Automatic uses the latest prompt and thinking mode. Specialists fall back to the default when unavailable or over budget.</small>
+      <p>Default <b>{{s.model}} · {{s.state}}</b></p>
+      @if (s.specialists; as roles) {
+        <p>Coding <b>{{roles.coding.model || 'Off'}}{{roles.coding.model ? (roles.coding.installed?' · installed':' · missing'):''}}</b></p>
+        <p>Reasoning <b>{{roles.reasoning.model || 'Off'}}{{roles.reasoning.model ? (roles.reasoning.installed?' · installed':' · missing'):''}}</b></p>
+      }
+      @if (s.loaded) {<p>Loaded model <b>{{s.loaded.model}}</b></p>}
       <p>Inference <b>{{s.busy ? 'Busy' : s.loaded ? 'Loaded' : 'Idle'}}{{s.queued ? ' · 1 queued' : ''}}</b></p>
       <p>Model VRAM <b>{{s.loaded ? s.loaded.vram_mb+' MiB' : 'Unloaded'}}</b></p>
       <p>Docker VM CPU <b>{{s.metrics.cpu}}%</b></p>

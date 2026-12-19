@@ -36,13 +36,16 @@ async function historyRequest<T>(path='', method='GET', data?:object): Promise<T
     : 'History unavailable. Check the database and try again.');
   return result.json();
 }
-type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string; notes?:string[]; fallback?:boolean };
+type Route = {role:string;model:string;reason:string;fallback:boolean};
+type Specialist = {model:string;installed:boolean};
+type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string; notes?:string[]; fallback?:boolean; route?:Route };
 type Status = {
   model: string;
   state: 'ready' | 'missing' | 'offline';
   busy: boolean;
   queued: boolean;
-  loaded: {size_mb: number; vram_mb: number} | null;
+  loaded: {model:string; size_mb: number; vram_mb: number} | null;
+  specialists?: {coding:Specialist;reasoning:Specialist};
   metrics: { mode: string; cpu: number; free_mb: number; allowed: boolean; min_mb: number; max_cpu: number };
 };
 
@@ -79,6 +82,7 @@ class Companion implements OnDestroy {
   light = false;
   query = '';
   current = blankChat();
+  preference='auto';
   modes = ['think','challenge','decide','plan','create'];
   matches = new Set<string>();
   searching = 0;
@@ -284,7 +288,7 @@ class Companion implements OnDestroy {
       const r = await fetch('/api/chat', {
         method:'POST', signal:this.controller.signal,
         headers:{'Content-Type':'application/json','X-Aether':'local'},
-        body: JSON.stringify({mode:chat.mode,use_memory:!chat.temporary,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
+        body: JSON.stringify({mode:chat.mode,preference:this.preference,use_memory:!chat.temporary,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
       });
       if (!r.ok || !r.body) throw Error('Request declined. Check model and resource availability.');
       this.progress = 'Generating…';
@@ -299,6 +303,12 @@ class Companion implements OnDestroy {
         pending = lines.pop()!;
         for (const line of lines) {
           const event = JSON.parse(line);
+          if(event.route) {
+            reply.route=event.route;
+            this.progress='Generating…';
+            this.change.markForCheck();
+            continue;
+          }
           if (event.memories) {
             reply.notes=event.memories;
             reply.fallback=event.fallback;

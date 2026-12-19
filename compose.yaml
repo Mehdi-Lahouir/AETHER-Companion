@@ -34,6 +34,8 @@ services:
     environment:
       MODEL: ${MODEL:-qwen3:4b}
       EMBEDDING_MODEL: ${EMBEDDING_MODEL:-bge-m3}
+      CODING_MODEL: ${CODING_MODEL-qwen2.5-coder:3b}
+      REASONING_MODEL: ${REASONING_MODEL:-}
     depends_on:
       db: {condition: service_healthy}
       governor: {condition: service_healthy}

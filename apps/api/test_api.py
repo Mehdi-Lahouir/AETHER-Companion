@@ -54,7 +54,8 @@ def test_policy_and_stream(monkeypatch):
     sample.allowed = True
     for _ in range(2):
         result = client.post("/api/chat", json=body, headers=headers)
-        assert result.text.splitlines() == ['{"delta": "hello"}', '{"done":true}']
+        assert result.text.splitlines()[1:] == ['{"delta": "hello"}', '{"done":true}']
+        assert '"role": "assistant"' in result.text.splitlines()[0]
 
 
 def test_queue_rechecks_pressure_and_releases_on_disconnect(monkeypatch):

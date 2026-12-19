@@ -19,7 +19,7 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 
 - **Think through a choice.** Ask for trade-offs, challenge assumptions or turn a goal into a plan. The four prompt shortcuts are editable before sending.
 - **Work across conversations.** Search saved titles and messages, rename or delete chats, export a conversation as JSON and regenerate the latest reply. Markdown and syntax highlighting are built in.
-- **See what your computer is doing.** Open the model name or status indicator to check CPU, free memory, model placement and queue activity.
+- **See what your computer is doing.** Open the routing menu or status indicator to check CPU, free memory, model placement and queue activity.
 - **Choose a resource budget.** The Rust Resource Governor checks capacity before generation. One request runs at a time and one more can wait up to 90 seconds.
 - **Find a document.** Choose files in the browser, search their contents and preview an organization plan without changing the originals.
 
@@ -82,7 +82,30 @@ Use the selector beside the send button to change how AETHER answers the next me
 | Plan | Turn this weekend project into three milestones. |
 | Create | Draft three opening lines for a short story. |
 
-The modes guide one local model through instructions. AETHER can use up to five recent exchanges from the open conversation. History and long-term memory have separate controls.
+The modes guide the selected model through instructions. AETHER can use up to five recent exchanges from the open conversation. History and long-term memory have separate controls.
+
+### Chat routing
+
+Open **AETHER · auto** at the top of the page to choose a routing preference for this tab. The thinking mode controls the answer style. Routing chooses which local model generates the reply. Each new reply shows the role, model tag and reason for the choice. This information disappears on reload.
+
+| Preference | Behavior |
+| --- | --- |
+| Automatic | Recognizes common coding requests and explicit requests for deeper analysis in the latest user message. Other turns use the default model. |
+| Default model | Always uses `MODEL`, including for programming questions. |
+| Coding | Requests `CODING_MODEL` with coding-specific instructions. Generated code is displayed as text. |
+| Advanced reasoning | Requests `REASONING_MODEL` with instructions to check assumptions and edge cases. |
+
+Routing uses rules, so short follow-ups can switch back to the default model. Choose **Coding** to keep a programming session on the coding model. Saved memories and earlier replies cannot select a model. Library research uses the default model independently of this menu.
+
+For optional coding support, provision the model once in Docker. The app checks installed tags before each specialist request.
+
+```sh
+docker compose run --rm -e MODEL=qwen2.5-coder:3b provision
+```
+
+In `.env`, set `CODING_MODEL=` to disable the coding model. Advanced reasoning is off until you provision a compatible model and set `REASONING_MODEL` to its exact installed tag. Apply configuration changes with `docker compose up -d --wait`. Larger models such as Qwen3 8B have not been verified under the default 5 GiB Ollama cap.
+
+Eco uses only the default chat model. Coding needs at least 512 MiB above the governor's free-memory minimum. Advanced reasoning requires Performance mode and 2,048 MiB above that minimum. These thresholds use free system memory. Available VRAM can still limit model loading. A missing or ineligible specialist uses the default with the same role instructions. A governor refusal still blocks generation. A model failure during generation stops the turn without retrying.
 
 ### Memory across chats
 
@@ -244,6 +267,12 @@ With both local models provisioned, run the live library check from PowerShell. 
 
 ```powershell
 Get-Content -Raw -Encoding utf8 tests/library_integration.py | docker compose exec -T app python -
+```
+
+After provisioning the coding model, check automatic coding and a switch back to the default model in Balanced or Performance mode.
+
+```powershell
+Get-Content -Raw -Encoding utf8 tests/routing_live.py | docker compose exec -T app python -
 ```
 
 For a live research check, build the browser image as above. The test creates two temporary snapshots, reviews the generated plan by substituting unique test terms, checks both source citations and removes the snapshots.

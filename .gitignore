@@ -11,6 +11,8 @@ private/
 /backups/
 /exports/
 /models/
+.ollama/
+*.gguf.partial
 /data/
 *.dump
 *.sql.gz

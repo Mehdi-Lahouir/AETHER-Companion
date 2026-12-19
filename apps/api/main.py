@@ -15,6 +15,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import library
+import routing
 from history import Mode, local, router
 from memory import embed, recall
 from memory import router as memory_router
@@ -24,7 +25,7 @@ app.include_router(router)
 app.include_router(memory_router)
 app.include_router(library.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
-model = os.getenv("MODEL", "qwen3:4b")
+model = routing.DEFAULT
 runtime = "http://ollama:11434/api"
 slot = asyncio.Lock()
 waiting = asyncio.Lock()
@@ -47,6 +48,9 @@ class Message(BaseModel):
 
 
 class Chat(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    preference: routing.Preference = "auto"
+    _route: routing.Route | None = PrivateAttr(default=None)
     messages: list[Message] = Field(min_length=1, max_length=24)
     mode: Mode = "think"
     use_memory: bool = False
@@ -67,11 +71,25 @@ STRATEGIES = {
 
 
 def context(chat: Chat) -> list[dict[str, str]]:
+    coding = chat._route is not None and chat._route.role == "coder"
+    strategy = STRATEGIES[chat.mode] if not coding or chat.mode != "think" else ""
     system = (
         "You are AETHER, a local assistant. Follow the user's requested language and format. "
-        "Do not append word counts unless requested. " + STRATEGIES[chat.mode]
+        "Do not append word counts unless requested. " + strategy
     )
     latest = chat.messages[-1]
+    if coding:
+        system += (
+            " You are a concise programming assistant. Prefer minimal working code. "
+            "Never claim to have executed code or accessed files. When the user requests "
+            "code only, output only the requested source code, without any introduction, "
+            "Markdown fences, explanations, tests or usage examples."
+        )
+    elif chat._route and chat._route.role == "analyst":
+        system += (
+            " You are the reasoning specialist. State assumptions, check edge cases and "
+            "summarize the evidence behind the conclusion."
+        )
     notes = ""
     if chat._notes:
         system += (
@@ -109,19 +127,40 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+async def available_models(client: httpx.AsyncClient) -> set[str]:
+    response = await client.get(f"{runtime}/tags")
+    return {entry["name"] for entry in response.raise_for_status().json()["models"]}
+
+
+async def select_route(chat: Chat, policy: Metrics) -> routing.Route:
+    route = routing.choose(chat.messages[-1].content, chat.mode, chat.preference,
+                           policy.mode, policy.free_mb - policy.min_mb)
+    if route.model == model:
+        return route
+    try:
+        async with httpx.AsyncClient(timeout=3, trust_env=False) as client:
+            if route.model in await available_models(client):
+                return route
+        reason = "Specialist model not installed"
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        reason = "Model inventory unavailable"
+    return routing.Route(role=route.role, model=model, fallback=True, reason=reason)
+
+
 @app.get("/api/status")
 async def status() -> dict[str, object]:
     state = "offline"
     loaded = None
+    names: set[str] = set()
     try:
         async with httpx.AsyncClient(timeout=2, trust_env=False) as client:
-            response = await client.get(f"{runtime}/tags")
-            names = [m["name"] for m in response.raise_for_status().json()["models"]]
+            names = await available_models(client)
             state = "ready" if model in names else "missing"
             running = await client.get(f"{runtime}/ps")
             for entry in running.raise_for_status().json()["models"]:
-                if entry["name"] == model:
+                if entry["name"] in {model, routing.CODER, routing.ADVANCED}:
                     loaded = {
+                        "model": entry["name"],
                         "size_mb": entry["size"] // 1048576,
                         "vram_mb": entry["size_vram"] // 1048576,
                     }
@@ -129,6 +168,10 @@ async def status() -> dict[str, object]:
         pass
     return {
         "model": model, "state": state, "loaded": loaded,
+        "specialists": {
+            key: {"model": tag, "installed": tag in names}
+            for key, tag in (("coding", routing.CODER), ("reasoning", routing.ADVANCED))
+        },
         "metrics": await metrics(), "busy": slot.locked(), "queued": waiting.locked(),
     }
 
@@ -139,11 +182,15 @@ class Provider(Protocol):
 
 class Ollama:
     async def generate(self, chat: Chat, keep: int) -> AsyncIterator[str]:
+        selected = chat._route.model if chat._route else model
+        options: dict[str, int | float] = {"num_ctx": 4096, "num_predict": 2048}
+        if chat._route and chat._route.role == "coder":
+            options["temperature"] = 0.1
         payload = {
-            "model": model, "stream": True, "keep_alive": f"{keep}s",
-            "options": {"num_ctx": 4096, "num_predict": 2048}, "messages": context(chat),
+            "model": selected, "stream": True, "keep_alive": f"{keep}s",
+            "options": options, "messages": context(chat),
         }
-        if model.startswith("qwen3:"):
+        if selected.startswith("qwen3:"):
             payload["think"] = True
         async with (
             httpx.AsyncClient(timeout=httpx.Timeout(210, connect=5), trust_env=False) as client,
@@ -221,6 +268,8 @@ async def schedule(body: Chat, policy: Metrics) -> AsyncGenerator[str, None]:
             except HTTPException:
                 yield '{"error":"Resource monitoring unavailable"}\n'
                 return
+        body._route = await select_route(body, policy)
+        yield json.dumps({"route": body._route.model_dump()}) + "\n"
         async for event in events(body, policy.keep_seconds):
             yield event
     finally:

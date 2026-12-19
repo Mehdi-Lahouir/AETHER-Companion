@@ -22,7 +22,9 @@ POST `/api/v1/library/search` accepts `query` (up to 300 characters), optional `
 
 GET /api/health returns API liveness. GET /api/status reports the configured model tag, state (ready, missing or offline), busy flag and Governor metrics (cpu percent, free_mb in MiB, min_mb, max_cpu and allowed). Ready means installed. Loading occurs on demand. A monitoring failure returns 503.
 
-POST /api/chat requires application/json and X-Aether set to local. Example request
+GET `/api/status` also reports configured tags and installation flags under `specialists.coding` and `specialists.reasoning`. When a chat model is loaded, `loaded.model` identifies the tag associated with the reported memory usage.
+
+POST /api/chat requires application/json and X-Aether set to local. Optional `preference` accepts `auto` (default), `general`, `coding` or `reasoning`. Unknown top-level fields and arbitrary model tags are rejected. Example request
 
     {"messages":[{"role":"user","content":"Hello"}],"mode":"think"}
 
@@ -54,6 +56,7 @@ Send 1–24 messages with roles user or assistant and up to 12,000 characters ea
 
 Read newline-delimited JSON until done or error. Treat a premature disconnect as failure.
 
+    {"route":{"role":"assistant","model":"qwen3:4b","reason":"Selected thinking mode","fallback":false}}
     {"delta":"Hello"}
     {"done":true}
 

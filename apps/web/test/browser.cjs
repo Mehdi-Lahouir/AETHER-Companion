@@ -354,15 +354,19 @@ async function fileSearch(page) {
       let calls = 0;
       const name='Find my files about '+crypto.randomUUID().slice(0,12);
       await page.route('**/api/status', route => route.fulfill({json:{
-        state:'ready', model:'test', metrics:{mode:'balanced',allowed:true,cpu:10,free_mb:4096}
+        state:'ready', model:'test', metrics:{mode:'balanced',allowed:true,cpu:10,free_mb:4096},
+        specialists:{coding:{model:'coder:3b',installed:false},reasoning:{model:'',installed:false}}
       }}));
       await page.route('**/api/chat', route => {
         calls++;
+        assert.equal(route.request().postDataJSON().preference,calls<=3?'coding':'auto');
         if(calls<=3) assert.equal(route.request().postDataJSON().messages.at(-1).content,name);
         assert.equal(route.request().postDataJSON().use_memory,calls!==4);
         if (calls===3) return route.fulfill({status:503,body:'Unavailable'});
         const delta = 'Move sample.txt to Notes\n\n**Answer** '+calls+'\n\n```js\nconst x = 1;\n```\n![test](https://example.invalid/a)<img src=x>';
-        return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({delta})+'\n{"done":true}\n'});
+        const info={role:calls<=3?'coder':'assistant',model:'test',fallback:calls<=3,
+          reason:calls<=3?'Specialist model not installed':'Selected thinking mode'};
+        return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({route:info})+'\n'+JSON.stringify({delta})+'\n{"done":true}\n'});
       });
       await page.goto('http://127.0.0.1:8000');
       await researchTest(page);
@@ -377,11 +381,16 @@ async function fileSearch(page) {
       const input = page.locator('textarea[aria-label="Message"]');
       assert.ok(await input.inputValue());
       await page.getByLabel('Thinking mode').selectOption('plan');
+      await page.getByTitle('Model routing').click();
+      await page.getByText('coder:3b · missing',{exact:true}).waitFor();
+      await page.getByLabel('Chat routing').selectOption('coding');
+      await page.keyboard.press('Escape');
       await input.fill(name);
       await page.getByText('Use chat',{exact:true}).click();
       const saved=page.waitForResponse(r=>r.url().endsWith('/conversations') && r.request().method()==='POST');
       await page.locator('.send').click();
       await page.locator('.answer strong').waitFor();
+      await page.locator('.route-info').filter({hasText:'coder · test · Fallback · Specialist model not installed'}).waitFor();
       assert.equal(await page.locator('dialog[open]').count(),0);
       const {id}=await (await saved).json();
       const url='http://127.0.0.1:8000/api/v1/conversations/'+id;
@@ -435,6 +444,7 @@ async function fileSearch(page) {
       await input.fill('/chat '+name);
       await page.locator('.send').click();
       await page.getByText('Answer 4').waitFor();
+      await page.locator('.route-info').filter({hasText:'assistant · test · Selected thinking mode'}).waitFor();
       const found=await page.request.post('http://127.0.0.1:8000/api/v1/conversations/search',
         {headers,data:{query:name}});
       assert.deepEqual(await found.json(),[]);
