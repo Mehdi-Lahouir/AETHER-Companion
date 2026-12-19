@@ -398,6 +398,9 @@ async function organizeFiles(page,width) {
   await dialog.getByTitle('Close organizer').click();
   let approvals=0;
   const paths={src:'sample.txt',dst:'Notes/report.txt'};
+  const moves=[{src:'sample.txt',dst:'Work/sample.txt'},{src:'list.csv',dst:'2025/list.csv'}];
+  const files=[{name:'sample.txt',folder:'Notes',year:'2024'},{name:'list.csv',folder:'Spreadsheets',year:'2025'},
+    {name:'skip.md',folder:'Notes',year:'2026'}];
   const code='a'.repeat(32);
   const pattern='**/api/v1/organizer/*';
   await page.route(pattern,route=>{
@@ -405,13 +408,22 @@ async function organizeFiles(page,width) {
     if(action==='status') return route.fulfill({json:{enabled:true}});
     assert.equal(req.headers()['x-approval'],code);
     if(action==='list') return route.fulfill({json:{
-      files:approvals===1?[]:[{name:paths.src,folder:'Notes'}],
-      history:approvals===1?[{...paths,id:1,status:'done'}]:[]
+      files:approvals===1?[]:approvals===3?files.slice(2):files,
+      history:approvals===1?[{...paths,id:1,status:'done'}]:approvals===3?
+        moves.map((m,i)=>({...m,id:i+2,batch:'group',status:'done'})):[]
     }});
     if(action==='approve') {
       assert.deepEqual(req.postDataJSON(),{ticket:'ticket'+approvals});
       approvals++;
       return route.fulfill({json:{done:true}});
+    }
+    if(action==='batch-preview'){
+      assert.deepEqual(req.postDataJSON(),{moves});
+      return route.fulfill({json:{ticket:'ticket2',moves,undo:false}});
+    }
+    if(action==='batch-undo-preview'){
+      assert.deepEqual(req.postDataJSON(),{id:2});
+      return route.fulfill({json:{ticket:'ticket3',undo:true,moves:moves.slice().reverse().map(({src,dst})=>({src:dst,dst:src}))}});
     }
     const undo=action==='undo-preview';
     assert.deepEqual(req.postDataJSON(),undo?{id:1}:paths);
@@ -443,6 +455,22 @@ async function organizeFiles(page,width) {
   await dialog.getByText('Approve undo').click();
   await dialog.getByText('File restored.').waitFor();
   assert.equal(approvals,2);
+  await dialog.getByText('Organize multiple files').click();
+  await dialog.getByLabel('Group by').selectOption('year');
+  await dialog.getByRole('checkbox',{name:'sample.txt'}).check();
+  assert.ok(await dialog.getByText('Preview 1 move').isDisabled());
+  await dialog.getByRole('checkbox',{name:'list.csv'}).check();
+  await dialog.getByLabel('Folder for sample.txt').fill('Work');
+  await dialog.getByText('Preview 2 moves').click();
+  await dialog.getByText('Work/sample.txt',{exact:true}).waitFor();
+  await dialog.getByText('Cancel').click();
+  assert.equal(approvals,2);
+  await dialog.getByText('Preview 2 moves').click();
+  await dialog.getByText('Approve 2 moves').click();
+  await dialog.getByText('Preview batch undo').click();
+  await dialog.getByText('Approve 2 restores').click();
+  await dialog.getByText('2 documents restored.').waitFor();
+  assert.equal(approvals,4);
   await dialog.getByTitle('Close organizer').click();
   if(width<700) await page.getByTitle('Open sidebar').click();
   await open.click();

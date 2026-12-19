@@ -1,5 +1,6 @@
 """One folder, one process, one approved operation at a time."""
 import ctypes
+import errno
 import os
 import re
 import secrets
@@ -10,6 +11,7 @@ import time
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -32,6 +34,8 @@ def setup() -> None:
             root TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
             identity TEXT NOT NULL, status TEXT NOT NULL, reverse_of INTEGER
         )""")
+        if "batch" not in {row[1] for row in db.execute("PRAGMA table_info(actions)")}:
+            db.execute("ALTER TABLE actions ADD COLUMN batch TEXT")
         db.commit()
     with open(os.open("/tmp/approval", os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w") as f:
         print(CODE, file=f)
@@ -74,9 +78,9 @@ def directory(root: int, folder: str) -> Iterator[int]:
         os.close(fd)
 
 
-def identity(parent: int, name: str) -> str:
+def identity(parent: int, name: str, links: int = 1) -> str:
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
-    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_dev != os.fstat(parent).st_dev:
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != links or info.st_dev != os.fstat(parent).st_dev:
         raise HTTPException(409, "Only regular, unlinked documents are eligible.")
     return f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}"
 
@@ -113,12 +117,18 @@ class Plan:
 
 
 plans: dict[str, Plan] = {}
+batches: dict[str, tuple[Plan, ...]] = {}
 
 
 class Preview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     src: str
     dst: str
+
+
+class Batch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    moves: list[Preview] = Field(min_length=2, max_length=20)
 
 
 class Undo(BaseModel):
@@ -145,8 +155,8 @@ def check_target(root: int, folder: str, name: str) -> str | None:
         return None
 
 
-def preview(root: int, src: str, dst: str, undo: int | None = None,
-            expected: str | None = None) -> dict[str, object]:
+def inspect_move(root: int, src: str, dst: str, undo: int | None = None,
+                 expected: str | None = None) -> Plan:
     parent, name = parts(src)
     folder, new = parts(dst)
     if Path(name).suffix.lower() != Path(new).suffix.lower() or src.casefold() == dst.casefold():
@@ -156,12 +166,21 @@ def preview(root: int, src: str, dst: str, undo: int | None = None,
     if expected and fingerprint != expected:
         raise HTTPException(409, "The moved file changed. Undo refused.")
     target = check_target(root, folder, new)
+    return Plan(root_id(root), src, dst, fingerprint, target, undo, time.monotonic()+120)
+
+
+def issue(rows: list[Plan], batch: bool = False) -> dict[str, object]:
     ticket = secrets.token_hex(16)
+    moves = [{"src": p.src, "dst": p.dst, "create": p.target is None} for p in rows]
+    if batch:
+        if len(batches) >= 32:
+            batches.pop(next(iter(batches)))
+        batches[ticket] = tuple(rows)
+        return {"ticket": ticket, "moves": moves, "undo": rows[0].undo is not None}
     if len(plans) >= 32:
         plans.pop(next(iter(plans)))
-    plans[ticket] = Plan(root_id(root), src, dst, fingerprint, target, undo, time.monotonic()+120)
-    return {"ticket": ticket, "src": src, "dst": dst, "create": target is None,
-            "undo": undo is not None}
+    plans[ticket] = rows[0]
+    return {"ticket": ticket, **moves[0], "undo": rows[0].undo is not None}
 
 
 @app.get("/health")
@@ -182,10 +201,12 @@ def listing(access: Access) -> dict[str, object]:
                 if allowed(entry.name):
                     try:
                         identity(root, entry.name)
-                    except (HTTPException, OSError):
+                        year = datetime.fromtimestamp(entry.stat(follow_symlinks=False).st_mtime, UTC).year
+                    except (HTTPException, OSError, ValueError, OverflowError):
                         continue
-                    files.append({"name": entry.name, "folder": FOLDERS[Path(entry.name).suffix.lower()[1:]]})
-        history = db.execute("""SELECT id,created,src,dst,status,reverse_of FROM actions
+                    files.append({"name": entry.name, "folder": FOLDERS[Path(entry.name).suffix.lower()[1:]],
+                                  "year": str(year)})
+        history = db.execute("""SELECT id,created,src,dst,status,reverse_of,batch FROM actions
                               WHERE root=? ORDER BY id DESC LIMIT 50""", (root_id(root),))
         return {"files": files, "truncated": truncated, "history": [dict(row) for row in history]}
 
@@ -195,7 +216,29 @@ def prepare(body: Preview, access: Access) -> dict[str, object]:
     if "/" in body.src:
         raise HTTPException(422, "Select a document in the top folder.")
     with workspace() as (root, _):
-        return preview(root, body.src, body.dst)
+        return issue([inspect_move(root, body.src, body.dst)])
+
+
+@app.post("/batch-preview")
+def prepare_batch(body: Batch, access: Access) -> dict[str, object]:
+    with workspace() as (root, _):
+        rows: list[Plan] = []
+        folders: dict[str, str] = {}
+        seen: set[str] = set()
+        for item in body.moves:
+            folder, name = parts(item.dst)
+            if "/" in item.src or not folder or name != item.src:
+                raise HTTPException(422, "Each document must keep its name and move into one subfolder.")
+            if name.casefold() in seen or folders.setdefault(folder.casefold(), folder) != folder:
+                raise HTTPException(409, "Duplicate document or inconsistent folder capitalization.")
+            seen.add(name.casefold())
+            try:
+                rows.append(inspect_move(root, item.src, item.dst))
+            except HTTPException as error:
+                raise HTTPException(error.status_code, f"{item.src}: {error.detail}") from None
+        if seen.intersection(folders):
+            raise HTTPException(409, "A document cannot also be a destination folder.")
+        return issue(rows, batch=True)
 
 
 @app.post("/undo-preview")
@@ -205,53 +248,120 @@ def reverse(body: Undo, access: Access) -> dict[str, object]:
                            AND reverse_of IS NULL""", (body.id, root_id(root))).fetchone()
         if row is None:
             raise HTTPException(409, "Undo unavailable.")
-        return preview(root, row["dst"], row["src"], body.id, row["identity"])
+        return issue([inspect_move(root, row["dst"], row["src"], body.id, row["identity"])])
 
 
-def move(source: int, name: str, dest: int, new: str) -> None:
-    # Linux RENAME_NOREPLACE. Never fall back to a potentially overwriting rename.
+@app.post("/batch-undo-preview")
+def reverse_batch(body: Undo, access: Access) -> dict[str, object]:
+    with workspace() as (root, db):
+        actions = db.execute("""SELECT * FROM actions WHERE root=? AND reverse_of IS NULL
+            AND batch=(SELECT batch FROM actions WHERE id=? AND root=? AND reverse_of IS NULL)
+            ORDER BY id DESC""", (root_id(root), body.id, root_id(root))).fetchall()
+        if any(row["status"] == "pending" for row in actions):
+            raise HTTPException(409, "Unresolved journal entry. Check both paths before individual undo.")
+        rows = [inspect_move(root, row["dst"], row["src"], row["id"], row["identity"])
+                for row in actions if row["status"] == "done"]
+        if not rows:
+            raise HTTPException(409, "No completed moves to undo.")
+        return issue(rows, batch=True)
+
+
+class UncertainMove(Exception):
+    """Keep the journal pending if both names might exist."""
+
+
+def move(source: int, name: str, dest: int, new: str, expected: str) -> None:
+    # Prefer Linux RENAME_NOREPLACE. Never use a replacing rename.
     rename = getattr(ctypes.CDLL(None, use_errno=True), "renameat2", None)
-    if rename is None or rename(source, os.fsencode(name), dest, os.fsencode(new), 1) != 0:
-        raise OSError("No-replace move unavailable")
+    if rename is not None:
+        if rename(source, os.fsencode(name), dest, os.fsencode(new), 1) == 0:
+            return
+        if ctypes.get_errno() not in (errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+            raise OSError("No-replace move blocked")
+    # Some Docker Desktop bind mounts support exclusive hard links but not rename flags.
+    # Never remove either name if the two entries cannot be verified.
+    if identity(source, name) != expected:
+        raise OSError("Source changed")
+    os.link(name, new, src_dir_fd=source, dst_dir_fd=dest, follow_symlinks=False)
+    try:
+        if identity(dest, new, 2) != expected or identity(source, name, 2) != expected:
+            raise OSError("File changed during move")
+        os.unlink(name, dir_fd=source)
+        if identity(dest, new) != expected:
+            raise OSError("Destination changed during move")
+    except (OSError, HTTPException) as error:
+        raise UncertainMove from error
+
+
+def validate(root: int, db: sqlite3.Connection, plan: Plan, target: str | None) -> None:
+    if plan.root != root_id(root):
+        raise HTTPException(409, "Folder changed. Review again.")
+    if plan.undo and not db.execute("SELECT id FROM actions WHERE id=? AND status='done'",
+                                    (plan.undo,)).fetchone():
+        raise HTTPException(409, "Already undone.")
+    parent, name = parts(plan.src)
+    folder, new = parts(plan.dst)
+    with directory(root, parent) as source:
+        if identity(source, name) != plan.identity or check_target(root, folder, new) != target:
+            raise HTTPException(409, "The source or destination changed. Review again.")
+
+
+def apply_move(root: int, db: sqlite3.Connection, plan: Plan,
+               batch: str | None, created: dict[str, str]) -> None:
+    parent, name = parts(plan.src)
+    folder, new = parts(plan.dst)
+    target = created.get(folder, plan.target)
+    validate(root, db, plan, target)
+    action = db.execute("""INSERT INTO actions(root,src,dst,identity,status,reverse_of,batch)
+                         VALUES (?,?,?,?,'pending',?,?)""",
+                        (plan.root, plan.src, plan.dst, plan.identity, plan.undo, batch)).lastrowid
+    db.commit()
+    try:
+        if target is None:
+            os.mkdir(folder, mode=0o750, dir_fd=root)
+        with directory(root, parent) as source, directory(root, folder) as dest:
+            if target is None:
+                created[folder] = root_id(dest)
+            elif root_id(dest) != target:
+                raise OSError("Destination changed")
+            if identity(source, name) != plan.identity:
+                raise OSError("Source changed")
+            move(source, name, dest, new, plan.identity)
+    except UncertainMove:
+        raise HTTPException(409, "Move unconfirmed. Both paths may exist. Inspect them before continuing.") from None
+    except (OSError, HTTPException):
+        db.execute("UPDATE actions SET status='failed' WHERE id=?", (action,))
+        db.commit()
+        raise HTTPException(409, "Move blocked. Check conflicts, permissions and filesystem support.") from None
+    if plan.undo:
+        db.execute("UPDATE actions SET status='undone' WHERE id=?", (plan.undo,))
+    db.execute("UPDATE actions SET status='done' WHERE id=?", (action,))
+    db.commit()
 
 
 @app.post("/approve")
 def execute(body: Approve, access: Access) -> dict[str, bool]:
     with workspace() as (root, db):
-        plan = plans.pop(body.ticket, None)
-        if not plan or plan.expires <= time.monotonic() or plan.root != root_id(root):
+        single = plans.pop(body.ticket, None)
+        rows = (single,) if single else batches.pop(body.ticket, ())
+        if not rows or rows[0].expires <= time.monotonic():
             raise HTTPException(409, "Preview expired. Review again.")
-        if plan.undo and not db.execute("SELECT id FROM actions WHERE id=? AND status='done'",
-                                        (plan.undo,)).fetchone():
-            raise HTTPException(409, "Already undone.")
-        parent, name = parts(plan.src)
-        folder, new = parts(plan.dst)
-        with directory(root, parent) as source:
-            if identity(source, name) != plan.identity or check_target(root, folder, new) != plan.target:
-                raise HTTPException(409, "The source or destination changed. Review again.")
-            action = db.execute("""INSERT INTO actions(root,src,dst,identity,status,reverse_of)
-                                 VALUES (?,?,?,?,'pending',?)""",
-                                (plan.root, plan.src, plan.dst, plan.identity, plan.undo)).lastrowid
-            db.commit()
+        # Refuse the entire selection before writing if any reviewed path is stale.
+        for plan in rows:
+            validate(root, db, plan, plan.target)
+        plans.clear()
+        batches.clear()
+        batch = None if single else secrets.token_hex(16)
+        created: dict[str, str] = {}
+        for index, plan in enumerate(rows):
             try:
-                if plan.target is None:
-                    os.mkdir(folder, mode=0o750, dir_fd=root)
-                with directory(root, folder) as dest:
-                    if plan.target and root_id(dest) != plan.target:
-                        raise OSError("Destination changed")
-                    if identity(source, name) != plan.identity:
-                        raise OSError("Source changed")
-                    move(source, name, dest, new)
-            except (OSError, HTTPException):
-                db.execute("UPDATE actions SET status='failed' WHERE id=?", (action,))
-                db.commit()
-                raise HTTPException(409, "Move blocked. Check conflicts, permissions and filesystem support.") from None
-            if plan.undo:
-                db.execute("UPDATE actions SET status='undone' WHERE id=?", (plan.undo,))
-            db.execute("UPDATE actions SET status='done' WHERE id=?", (action,))
-            db.commit()
-            plans.clear()
-            return {"done": True}
+                apply_move(root, db, plan, batch, created)
+            except (HTTPException, OSError, sqlite3.Error):
+                if single:
+                    raise
+                raise HTTPException(409, f"Stopped at {plan.src}. {index} of {len(rows)} confirmed. "
+                                    "Inspect both paths and recent activity before retrying.") from None
+        return {"done": True}
 
 
 if __name__ == "__main__":

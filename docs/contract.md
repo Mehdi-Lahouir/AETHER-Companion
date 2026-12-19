@@ -74,6 +74,16 @@ POST `/api/v1/conversations/context/preview` with a project selection and the lo
 
 The server checks project membership, revision and passage existence. Missing or changed sources return 409 on preview. Evidence over 3,200 UTF-8 bytes returns 422. Generation resolves the same references again and reports failures as stream errors before inference. A selection overrides `use_memory` and linked saves skip memory proposals.
 
+## Organizer batches
+
+The optional organizer uses POST under `/api/v1/organizer` with both `X-Aether: local` and the current `X-Approval` code. The list response includes the UTC modification year for each eligible file and a nullable batch identifier on each recent action.
+
+| Action | Request | Result |
+| --- | --- | --- |
+| batch-preview | `moves` with 2–20 objects containing `src` and `dst` | Ordered moves, folder creation flags, undo flag and a two-minute ticket |
+| batch-undo-preview | `id` of an original batch action | Fresh ticket and reverse-order preview of remaining completed moves |
+| approve | Only the reviewed `ticket` | `done` on success. A conflict can leave earlier moves complete. Inspect history after errors or timeouts |
+
 ## Local history
 
 All routes below require the same X-Aether header, including reads. The base path is `/api/v1/conversations`. Responses disable caching.

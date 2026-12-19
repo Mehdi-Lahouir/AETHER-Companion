@@ -53,4 +53,4 @@ The preview uses the entire selection, independent of search filters. It propose
 
 The optional JSON download contains a format identifier, grouping and an array of proposed source and destination paths with conflict flags. It contains no document excerpts. The application cannot import or execute the plan.
 
-To move or rename one document, see [Organize files](organizer.md). That service requires a separate Docker mount. Selecting files here never grants write access.
+To move a batch or rename one document, see [Organize files](organizer.md). That service requires a separate Docker mount. Selecting files here never grants write access.

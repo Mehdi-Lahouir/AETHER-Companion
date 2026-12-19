@@ -4,10 +4,12 @@ import type {MoveDraft} from './commands';
 
 interface Paths {src:string; dst:string}
 interface Plan extends Paths {ticket:string; create:boolean; undo:boolean}
+interface BatchPlan {ticket:string; undo:boolean; moves:(Paths & {create:boolean})[]}
+interface Candidate {name:string;folder:string;year:string;selected:boolean;destination:string}
 interface Listing {
-  files:{name:string;folder:string}[];
+  files:{name:string;folder:string;year:string}[];
   truncated:boolean;
-  history:(Paths & {id:number; created:string; status:string; reverse_of:number|null})[];
+  history:(Paths & {id:number; created:string; status:string; reverse_of:number|null;batch:string|null})[];
 }
 
 @Component({
@@ -20,6 +22,11 @@ interface Listing {
     code,.entry{overflow-wrap:anywhere}
     .entry{border-top:1px solid var(--edge);padding:10px 0}
     strong{color:var(--accent)}
+    .pick{display:flex;align-items:center;gap:8px;overflow-wrap:anywhere}
+    .pick input{width:auto;accent-color:var(--accent)}
+    .batch-list{max-height:42dvh;overflow:auto}
+    .batch-list label{margin:6px 0}
+    .batch-list strong{display:block}
   `],
   template:`
   <dialog #panel aria-label="Organize files" class="finder" (close)="!panel.open && reset()" (cancel)="busy && $event.preventDefault()">
@@ -38,6 +45,44 @@ interface Listing {
         <label>Organizer code<input type="password" autocomplete="off" maxlength="32" [value]="code" [disabled]="busy"
           (input)="code=$any($event.target).value.trim()"></label>
         <button class="primary" [disabled]="busy || code.length!==32" (click)="refresh()">Connect</button>
+      } @else if (batch; as b) {
+        <p>Review all {{b.moves.length}} {{b.undo?'restores':'moves'}}. Approval expires in two minutes.</p>
+        <div class="batch-list">
+          @for(item of b.moves;track item.src){
+            <div class="entry">{{item.src}} → <strong>{{item.dst}}</strong>
+              @if(item.create){<small>New destination folder</small>}
+            </div>
+          }
+        </div>
+        <p>Changes run in order. If one fails, earlier changes remain. Check Recent activity for undo.</p>
+        <div class="actions">
+          <button [disabled]="busy" (click)="batch=undefined;message=''">Cancel</button>
+          <button class="primary" [disabled]="busy" (click)="approveBatch()">Approve {{b.moves.length}} {{b.undo?'restores':'moves'}}</button>
+        </div>
+      } @else if (candidates.length) {
+        <label>Group by<select aria-label="Group by" [disabled]="busy" (change)="group($any($event.target).value)">
+          <option value="format" [selected]="!byYear">File type</option>
+          <option value="year" [selected]="byYear">Modified year (UTC)</option>
+        </select></label>
+        <small>Choose 2–20 documents. Edit the suggested folders below. Changing the grouping resets folder edits.</small>
+        <div class="batch-list">
+          @for(item of candidates;track item.name){
+            <div class="entry">
+              <label class="pick"><input type="checkbox" [checked]="item.selected"
+                [disabled]="busy || (!item.selected && selected.length>=20)"
+                (change)="item.selected=!item.selected;message=''">{{item.name}}</label>
+              <small>{{byYear?'Modified in '+item.year:'File type · '+item.name.split('.').pop()}} → {{item.destination}}</small>
+              @if(item.selected){
+                <label>Folder for {{item.name}}<input maxlength="150" [disabled]="busy" [value]="item.destination"
+                  (input)="item.destination=$any($event.target).value;message=''"></label>
+              }
+            </div>
+          }
+        </div>
+        <div class="actions">
+          <button [disabled]="busy" (click)="candidates=[];message=''">Back</button>
+          <button class="primary" [disabled]="busy || !validBatch" (click)="previewBatch()">Preview {{selected.length}} {{selected.length===1?'move':'moves'}}</button>
+        </div>
       } @else if (plan) {
         <p>Review this {{plan.undo?'undo':'move'}} before changing the file on disk.</p>
         <div class="selection"><small>From</small>{{plan.src}}<small>To</small><strong>{{plan.dst}}</strong>
@@ -61,12 +106,16 @@ interface Listing {
         @if (data.truncated) {<small>Partial list. Scans up to 2,000 entries and shows up to 100 documents.</small>}
         <div class="actions">
           @if (src) {<button class="primary" [disabled]="busy || !name" (click)="preview()">Preview move</button>}
+          @if(data.files.length>1){<button class="primary" [disabled]="busy" (click)="startBatch()">Organize multiple files</button>}
           <button [disabled]="busy" (click)="refresh()">Refresh</button>
         </div>
         @if (data.history.length) {<p>Recent activity</p>}
         @for (row of data.history; track row.id) {
-          <div class="entry"><small>{{row.created}} UTC · {{row.status}}</small>{{row.src}} → {{row.dst}}
+          <div class="entry"><small>{{row.created}} UTC · {{row.status}}@if(row.batch){ · Batch {{row.batch.slice(0,8)}} }</small>{{row.src}} → {{row.dst}}
             @if (row.status==='done' && !row.reverse_of) {
+              @if(row.batch && firstInBatch(row.id,row.batch)){
+                <button class="primary" [disabled]="busy" (click)="previewBatch(row.id)">Preview batch undo</button>
+              }
               <button [disabled]="busy" (click)="preview(row.id)">Preview undo</button>
             }
           </div>
@@ -83,6 +132,9 @@ export class FileOrganizer {
   enabled?:boolean;
   data?:Listing;
   plan?:Plan;
+  batch?:BatchPlan;
+  candidates:Candidate[]=[];
+  byYear=false;
   busy=false;
   message='';
   code='';
@@ -92,6 +144,8 @@ export class FileOrganizer {
   draft?:MoveDraft;
 
   reset() {
+    this.batch=undefined;
+    this.candidates=[];
     this.draft=undefined;
     this.data=this.plan=this.enabled=undefined;
     this.message=this.code=this.src=this.folder=this.name='';
@@ -156,6 +210,50 @@ export class FileOrganizer {
   }
 
   refresh() {this.run(()=>this.load());}
+
+  get selected(){return this.candidates.filter(c=>c.selected);}
+  get validBatch(){
+    return this.selected.length>=2 && this.selected.length<=20 &&
+      this.selected.every(c=>c.destination.trim() && !/[\\/]/.test(c.destination));
+  }
+  startBatch(){
+    this.message='';
+    this.candidates=(this.data?.files || []).map(f=>({...f,selected:false,destination:f.folder}));
+    this.group('format');
+  }
+  group(value:string){
+    this.byYear=value==='year';
+    for(const c of this.candidates) c.destination=this.byYear?c.year:c.folder;
+    this.message='';
+  }
+  firstInBatch(id:number,batch:string){
+    return this.data?.history.find(h=>h.batch===batch && h.status==='done' && !h.reverse_of)?.id===id;
+  }
+  previewBatch(id?:number){
+    this.run(async()=>{
+      const moves=this.selected.map(c=>({src:c.name,dst:c.destination.trim()+'/'+c.name}));
+      this.batch=await this.request<BatchPlan>(id?'batch-undo-preview':'batch-preview',id?{id}:{moves});
+    });
+  }
+  approveBatch(){
+    const b=this.batch;
+    if(!b) return;
+    this.run(async()=>{
+      this.batch=undefined;
+      this.candidates=[];
+      try{
+        await this.request('approve',{ticket:b.ticket});
+      }catch(error){
+        if(this.code){
+          try{await this.load();}catch{this.data=undefined;}
+        }
+        throw new Error(String(error)+' Check recent activity before retrying.');
+      }
+      this.data=undefined;
+      await this.load();
+      this.message=b.moves.length+(b.moves.length===1?' document':' documents')+(b.undo?' restored.':' moved.');
+    });
+  }
 
   preview(id?:number) {
     this.run(async()=>{

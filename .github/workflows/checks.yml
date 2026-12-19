@@ -10,6 +10,8 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose build governor
       - run: docker build --target checks .
+      - run: docker build --target organizer -t aether-organizer-check .
+      - run: docker run --rm -i --network none --read-only --cap-drop ALL --tmpfs /files:uid=65534,gid=65534 --tmpfs /journal:uid=65534,gid=65534 --tmpfs /tmp:uid=65534,gid=65534 aether-organizer-check python -B - < tests/organizer_batch_live.py
       - run: docker compose up -d --wait --build db
       - run: docker compose up -d --wait --no-deps --build app
       - run: docker compose exec -T app python - < tests/memory_integration.py

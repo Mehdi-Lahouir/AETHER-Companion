@@ -114,6 +114,8 @@ Research uses saved library text only. It cannot browse the web, move files or w
 
 **Off by default.** The [optional organizer](docs/organizer.md) can rename a document or move it into a subfolder. Connect one dedicated folder in Docker and enter a local code. Review the exact paths before approving each change. Open **Recent activity** to preview an undo. The composer can prepare a request. Only the organizer can approve and apply it.
 
+For several files, choose **Organize multiple files** after connecting. Select 2–20 documents, group by format or modification year, and edit the destination folders. Review every path before approval. A failure stops the batch and leaves earlier moves in place. Use **Recent activity → Preview batch undo** to review restoring completed moves.
+
 ### Conversation modes
 
 Use the selector beside the send button to change how AETHER answers the next message.
@@ -345,7 +347,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include evaluating research coverage across larger libraries and expanding review scheduling options. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include backup and restore, evaluating research coverage across larger libraries and expanding review scheduling options. File discovery remains read-only. The optional organizer requires a separate folder connection and approval.
 
 ## Licensing
 

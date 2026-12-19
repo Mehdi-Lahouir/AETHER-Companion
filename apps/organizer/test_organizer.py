@@ -15,6 +15,7 @@ def client(tmp_path, monkeypatch):
     s.ROOT.mkdir()
     s.setup()
     s.plans.clear()
+    s.batches.clear()
     (s.ROOT / "draft.txt").write_text("original")
     return TestClient(s.app, headers={"X-Approval": s.CODE})
 
@@ -96,3 +97,140 @@ def test_changed_after_move(client):
     assert client.post("/approve", json=plan(client)).is_success
     (s.ROOT / "Notes/report.txt").write_text("edited")
     assert client.post("/undo-preview", json={"id": 1}).status_code == 409
+
+
+def batch(client):
+    for name in ("notes.md", "data.csv", "skip.txt"):
+        (s.ROOT / name).write_text(name)
+    paths = [("draft.txt", "Notes"), ("notes.md", "Notes"), ("data.csv", "2026")]
+    moves = [{"src": name, "dst": folder + "/" + name} for name, folder in paths]
+    return client.post("/batch-preview", json={"moves": moves}).raise_for_status().json()
+
+
+def approve(client, preview):
+    return client.post("/approve", json={"ticket": preview["ticket"]})
+
+
+def test_batch_round_trip(client):
+    proposal = batch(client)
+    original = {p.name: p.read_bytes() for p in s.ROOT.iterdir()}
+    assert len(original) == 4 and len(proposal["moves"]) == 3
+    assert approve(client, proposal).is_success
+    assert approve(client, proposal).status_code == 409
+    assert (s.ROOT / "skip.txt").read_text() == "skip.txt"
+    assert (s.ROOT / "Notes/notes.md").read_text() == "notes.md"
+    assert (s.ROOT / "2026/data.csv").read_text() == "data.csv"
+    s.setup()
+    undo = client.post("/batch-undo-preview", json={"id": 1}).raise_for_status().json()
+    assert [row["dst"] for row in undo["moves"]] == ["data.csv", "notes.md", "draft.txt"]
+    assert approve(client, undo).is_success
+    assert {p.name: p.read_bytes() for p in s.ROOT.iterdir() if p.is_file()} == original
+    assert client.post("/batch-undo-preview", json={"id": 1}).status_code == 409
+
+
+def test_batch_preflight(client):
+    preview = batch(client)
+    (s.ROOT / "data.csv").write_text("new data")
+    assert approve(client, preview).status_code == 409
+    assert not (s.ROOT / "Notes").exists()
+    assert not client.post("/list").json()["history"]
+    proposal = batch(client)
+    (s.ROOT / "2026").mkdir()
+    (s.ROOT / "2026/DATA.csv").write_text("keep")
+    assert approve(client, proposal).status_code == 409
+    assert not (s.ROOT / "Notes").exists()
+
+
+def test_batch_validation(client):
+    row = {"src": "draft.txt", "dst": "Notes/draft.txt"}
+    for moves in ([row], [row] * 21, [row, row], [row, {"src": "a.txt", "dst": "../a.txt"}],
+                  [row, {"src": "a.txt", "dst": "Notes/b.txt"}]):
+        assert client.post("/batch-preview", json={"moves": moves}).status_code in (409, 422)
+    assert not (s.ROOT / "Notes").exists()
+
+
+def test_interrupted_batch(client, monkeypatch):
+    proposal = batch(client)
+    original = s.move
+
+    def interrupt(source, name, dest, new, expected):
+        if name == "notes.md":
+            raise OSError()
+        original(source, name, dest, new, expected)
+
+    monkeypatch.setattr(s, "move", interrupt)
+    response = approve(client, proposal)
+    assert response.status_code == 409 and "1 of 3" in response.json()["detail"]
+    assert [r["status"] for r in client.post("/list").json()["history"]] == ["failed", "done"]
+    assert (s.ROOT / "data.csv").is_file() and (s.ROOT / "notes.md").is_file()
+    undo = client.post("/batch-undo-preview", json={"id": 1}).json()
+    assert len(undo["moves"]) == 1
+    assert approve(client, undo).is_success
+    assert (s.ROOT / "draft.txt").read_text() == "original"
+
+
+def test_batch_undo_protects_new_files(client):
+    assert approve(client, batch(client)).is_success
+    undo = client.post("/batch-undo-preview", json={"id": 1}).json()
+    (s.ROOT / "draft.txt").write_text("keep")
+    assert approve(client, undo).status_code == 409
+    assert (s.ROOT / "draft.txt").read_text() == "keep"
+    assert (s.ROOT / "2026/data.csv").is_file()
+
+
+def test_batch_ticket_scope_and_expiry(client):
+    preview = batch(client)
+    ticket = preview["ticket"]
+    assert TestClient(s.app).post("/approve", json={"ticket": ticket}).status_code == 403
+    assert client.post("/approve", json={"ticket": ticket, "moves": []}).status_code == 422
+    s.batches[ticket] = tuple(replace(p, expires=0) for p in s.batches[ticket])
+    assert approve(client, preview).status_code == 409
+    assert not (s.ROOT / "Notes").exists()
+
+
+def test_batch_individual_undo_then_group(client):
+    assert approve(client, batch(client)).is_success
+    individual = client.post("/undo-preview", json={"id": 2}).json()
+    assert approve(client, individual).is_success
+    remaining = client.post("/batch-undo-preview", json={"id": 1}).json()
+    assert [row["dst"] for row in remaining["moves"]] == ["data.csv", "draft.txt"]
+    assert approve(client, remaining).is_success
+
+
+def test_batch_recheck_after_first_move(client, monkeypatch):
+    preview = batch(client)
+    original = s.move
+
+    def replace_folder(source, name, dest, new, expected):
+        original(source, name, dest, new, expected)
+        (s.ROOT / "Notes").rename(s.ROOT / "Other")
+        (s.ROOT / "Notes").mkdir()
+
+    monkeypatch.setattr(s, "move", replace_folder)
+    assert approve(client, preview).status_code == 409
+    assert not list((s.ROOT / "Notes").iterdir())
+    assert (s.ROOT / "notes.md").exists()
+    assert (s.ROOT / "data.csv").exists()
+
+
+def test_link_move(client, monkeypatch):
+    monkeypatch.setattr(s.ctypes, "CDLL", lambda *a, **k: object())
+    assert approve(client, batch(client)).is_success
+    undo = client.post("/batch-undo-preview", json={"id": 1}).json()
+    assert approve(client, undo).is_success
+    assert (s.ROOT / "draft.txt").read_text() == "original"
+
+
+def test_interrupted_link_move(client, monkeypatch):
+    monkeypatch.setattr(s.ctypes, "CDLL", lambda *a, **k: object())
+    proposal = batch(client)
+
+    def blocked(*args, **kwargs):
+        raise OSError()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(s.os, "unlink", blocked)
+        assert approve(client, proposal).status_code == 409
+    assert (s.ROOT / "draft.txt").samefile(s.ROOT / "Notes/draft.txt")
+    assert client.post("/list").json()["history"][0]["status"] == "pending"
+    assert client.post("/batch-undo-preview", json={"id": 1}).status_code == 409

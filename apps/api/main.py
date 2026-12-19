@@ -611,7 +611,7 @@ def organizer_status() -> dict[str, bool]:
 
 @app.post("/api/v1/organizer/{action}", dependencies=[Depends(local)])
 async def organizer_action(
-    action: Literal["list", "preview", "undo-preview", "approve"],
+    action: Literal["list", "preview", "undo-preview", "batch-preview", "batch-undo-preview", "approve"],
     body: dict[str, object], x_approval: str = Header(default="", max_length=32),
 ) -> Response:
     if not organizer_status()["enabled"]:

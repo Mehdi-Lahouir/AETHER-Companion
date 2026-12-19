@@ -36,6 +36,8 @@
 **/project-context-samples
 **/project-context-exports
 **/organizer-sandbox
+**/organizer-batch-samples
+**/organizer-batch-exports
 **/organizer-journal
 **/*.sqlite*
 **/test-results

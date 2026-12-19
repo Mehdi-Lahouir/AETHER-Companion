@@ -21,7 +21,7 @@ Store completed turns locally by default. Temporary conversations and drafts sta
 ## 007 Tools
 
 The composer recognizes a limited set of local phrases before starting a chat turn. The browser routes only newly submitted drafts. Local requests bypass chat persistence, memory capture and regeneration. The organizer receives at most a proposed source, folder and name. The browser never derives an approval ticket or connection code from a message.
-Treat model text as untrusted text. Chat has no action tools. The [optional organizer](../organizer.md) runs separately as an unprivileged process with one writable document mount. Only the API shares its internal network. The API forwards four fixed operations with a local code. A single worker serializes previews and approvals and keeps single-use tickets in memory. SQLite records intent before a no-replace rename. Interrupted operations require manual inspection. Never replay a pending operation automatically.
+Treat model text as untrusted text. Chat has no action tools. The [optional organizer](../organizer.md) runs separately as an unprivileged process with one writable document mount. Only the API shares its internal network. The API forwards a fixed set of operations with a local code. A single worker serializes previews and approvals and keeps single-use tickets in memory. SQLite records intent before a no-replace rename. Interrupted operations require manual inspection. Never replay a pending operation automatically.
 
 ## 008 Library research
 
@@ -68,3 +68,11 @@ Open items appear once in the earliest applicable group. Within a group, higher 
 The in-app reminder is off by default. Local storage holds a wall-clock time, the last handled calendar date and an optional snooze expiry under `aether.daily-briefing.v1`. No project details enter this record. Tabs reconcile changes through storage events and recheck the clock on focus and visibility changes. A closed browser runs no scheduler.
 
 The banner requires no workspace fetch. Opening a briefing reads the workspace and reuses the project review ranking. A failed read leaves the reminder available for retry. The briefing never creates a chat, updates work items or calls the model.
+
+## 015 Batch organization
+
+The organizer accepts a selection of 2–20 top-level documents and preserves their names. The browser proposes destinations from extensions or UTC modification years. One single-use ticket binds the ordered list to server-side file identities. The worker checks all paths before writing and validates each move again, including the identity of any folder created earlier in the batch.
+
+Each filesystem move has a separate journal entry. SQLite cannot commit an entire series of filesystem changes atomically. A failure stops the sequence and leaves completed actions available for explicit undo. A new nullable batch column preserves existing history. Group undo reads completed originals in reverse order and requires a fresh preview and approval.
+
+Docker Desktop on Windows can reject the no-replace rename flag. For unsupported-operation errors only, the worker can create a destination hard link exclusively, verify both identities and link counts, and unlink the original name. An ambiguous result after linking leaves a pending entry. No replacing rename or automatic replay is used.

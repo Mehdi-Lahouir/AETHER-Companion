@@ -29,13 +29,25 @@ You can prepare a change from the message box. For example, enter `Move "July re
 
 Select a document. Keep the suggested folder, enter another single folder name or clear the folder to rename in place. Keep the original file extension. Select **Preview move**, check the paths and any folder creation, then choose **Approve move** or **Cancel**. Each approval uses a single-use ticket valid for two minutes. Cancelling leaves the file untouched and discards the browser's ticket.
 
-The list shows up to 100 eligible files from the first 2,000 entries. Hidden names, some sensitive keywords, unsupported characters, links and reserved names are excluded. These filters cannot identify all private documents. No bulk execution, content analysis, deletion or overwriting is offered.
+The list shows up to 100 eligible files from the first 2,000 entries. Hidden names, some sensitive keywords, unsupported characters, links and reserved names are excluded. These filters cannot identify all private documents. The organizer does not analyze contents, delete files or overwrite existing destinations.
+
+## Review a batch
+
+1. Connect the dedicated folder and choose **Organize multiple files**. All documents start unchecked. Choose file type or modification year in UTC. Changing the grouping resets custom folder edits.
+2. Select 2–20 documents. Each keeps its original name and moves one level down. Edit any suggested folder. Use single-file mode for renaming.
+3. Select **Preview**, then read every source and destination. Cancel to change the selection. Only approve if every path is correct. Tickets expire after two minutes.
+4. The organizer checks the entire selection before writing and rechecks each move. A conflict at preflight blocks the whole batch. A later failure stops execution. Earlier successful moves stay on disk.
+5. Refresh **Recent activity** and locate the batch identifier. **Preview batch undo** lists remaining completed moves in reverse order, even if some have already been individually undone. Check each path and approve the restores. If a changed file blocks the group, check both locations and use individual undo for unaffected entries.
+
+Undo is also sequential and can stop partway through. A pending journal entry blocks group undo until inspected. The app never replays interrupted operations. History shows only the latest 50 actions, so review results before starting another large batch. The browser-only **Find files** preview and its JSON export cannot authorize organizer actions.
 
 ## Undo and recovery
 
 Under **Recent activity**, choose **Preview undo** and then **Approve undo**. The original path must be free. Undo leaves any created folder in place. The panel shows the latest 50 journal entries for the current folder identity.
 
-The service compares device, inode, size and modification time. These checks can miss changes that preserve metadata. Concurrent changes can race the final check. The filesystem must support Linux no-replace renames and allow the container user to write. A blocked move can leave an empty destination folder. Docker Desktop mount behavior varies. Test a round trip on copies first.
+The service compares device, inode, size and modification time. These checks can miss changes that preserve metadata. Concurrent changes can race the final check. The container user needs write permission. A blocked move can leave an empty destination folder. Docker Desktop mount behavior varies. Test a round trip on copies first.
+
+The organizer first tries a Linux no-replace rename. On mounts that reject this feature it tries to create an exclusive hard link at the destination. It verifies both names refer to the reviewed file with exactly two links before removing the source name. This method has two steps. An interruption can leave both names pointing to the same data. The journal keeps an uncertain move pending and the organizer excludes multiply linked files. Stop other writers and inspect both paths before manual recovery. Editing either linked name changes the same underlying file. A filesystem that supports neither method blocks the operation.
 
 If the connection drops, refresh and check both paths before retrying. A pending entry means the final result was never recorded. Inspect the folder manually. A remount that changes device or inode identifiers can make history or undo unavailable.
 
