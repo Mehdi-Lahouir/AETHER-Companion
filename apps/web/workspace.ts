@@ -1,4 +1,4 @@
-import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
+import {ChangeDetectorRef, Component, ElementRef, EventEmitter, Output, ViewChild, inject} from '@angular/core';
 import {Icon} from './visuals';
 import {Approval, PersonalPlanner} from './planner';
 import {localDate, reviewProjects} from './review';
@@ -154,6 +154,7 @@ const states={todo:'To do',active:'In progress',done:'Done'};
         }
         <button class="primary" [disabled]="busy" (click)="projectEdit()"><ae-icon name="plus"/>New project</button>
         <button class="primary" [disabled]="busy || !projects.length" (click)="beginPlan()"><ae-icon name="star"/>AI planner</button>
+        <button [disabled]="busy" (click)="panel.close();brief.emit()">Daily briefing</button>
         <button [disabled]="busy" (click)="refresh()">Refresh</button>
       </div>
       @if(!busy && !message && projects.length){
@@ -224,6 +225,7 @@ const states={todo:'To do',active:'In progress',done:'Done'};
   </dialog>`
 })
 export class PersonalWorkspace {
+  @Output() brief=new EventEmitter<void>();
   @ViewChild('panel') panel!:ElementRef<HTMLDialogElement>;
   private cd=inject(ChangeDetectorRef);
   projects:Project[]=[];

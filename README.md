@@ -42,6 +42,14 @@ The review lists overdue work, items due today, deadlines in the next seven cale
 
 The browser builds the review locally when you open the workspace. Use **Refresh** after midnight or after edits in another tab. There are no background alerts, model calls or automatic edits. For existing goals, inactivity tracking begins when the database upgrade runs. Saving the goal resets its timer.
 
+### Daily briefing
+
+Open **Workspace → Daily briefing**, type `/briefing` or ask *Show me my daily briefing*. The briefing counts open work across projects, groups deadlines and goals, and suggests where to start. Select **Open project review** for the full list. The briefing works with Ollama offline.
+
+To opt in, check **Daily reminder**, choose a local time and select **Save reminder**. A banner appears inside AETHER at that time or when you next open the app later that day. Choose **Snooze 1 hour** or **Dismiss today**. Opening a due briefing clears the banner once the workspace loads successfully. Uncheck the setting and save to turn it off.
+
+Reminders use the browser clock. A sleeping device or paused tab can delay the banner. AETHER sends no desktop alerts and does not replay missed days.
+
 ### Chat with a project
 
 1. Select **+ Project** above the message box and choose a workspace project. Only its title is included by default.
@@ -223,6 +231,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
 | Project chats | Saved chats store source references. Temporary links stay in the tab. Linked turns skip memory recall and capture. Deleting the project or selected snapshot removes the link. Previous messages and exports may still quote sources. |
+| Daily briefing | Reminders default to off. This browser stores the time, last handled date and optional snooze expiry in local storage, shared by tabs on the same origin. Clearing site data removes the setting. The banner contains no project details. Opening the briefing reads the workspace locally. |
 | Workspace | PostgreSQL stores projects, work items and journal entries. Generating a plan sends the local model only the selected titles, types, priorities, statuses, deadlines, date and optional time budget. Project names, descriptions and journal entries stay out of planning. The planner does not save a chat or create memories. |
 | Document library | Explicitly saved base names, timestamps, extracted passages and optional embeddings live in PostgreSQL. Remove snapshots separately from file selections, conversations and memories. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
@@ -336,7 +345,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include opt-in review reminders and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include evaluating research coverage across larger libraries and expanding review scheduling options. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

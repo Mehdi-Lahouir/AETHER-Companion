@@ -11,6 +11,85 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function briefingTest(browser){
+  const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'Europe/Paris'});
+  page.setDefaultTimeout(7500);
+  const errors=[],requests=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const banner=page.getByRole('region',{name:'Daily reminder'});
+  const panel=page.getByRole('dialog',{name:'Daily briefing'});
+  const advance=async instant=>{
+    await page.clock.setFixedTime(new Date(instant));
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  };
+  await page.clock.setFixedTime(new Date('2026-03-28T07:30:00Z'));
+  await page.route('**/api/status',route=>route.fulfill({json:{state:'offline',model:'test',metrics:{allowed:false}}}));
+  await page.route('**/api/chat',route=>{errors.push('Unexpected inference');return route.abort()});
+  let offline=false;
+  await page.route('**/api/v1/workspace',route=>{
+    requests.push(route.request().method());
+    if(offline) return route.fulfill({status:503});
+    return route.fulfill({json:[{title:'Private project',items:[
+      {title:'Private goal',status:'todo',kind:'goal',priority:'high',due:'2026-03-28',updated_at:'2026-03-27T18:00:00Z'},
+      {title:'Finished',status:'done',kind:'task',priority:'normal',due:'2026-03-26'}
+    ]}]});
+  });
+  await page.goto('http://127.0.0.1:8000');
+  await submitLocal(page,'/briefing','Open daily briefing');
+  await panel.getByText('Private goal',{exact:true}).waitFor();
+  assert.deepEqual(await panel.locator('.counts b').allTextContents(),['0','1','0','0']);
+  assert.equal(await panel.getByLabel('Daily reminder').isChecked(),false);
+  await panel.getByLabel('Daily reminder').check();
+  await panel.getByLabel('Local time').fill('09:15');
+  await panel.getByText('Save reminder').click();
+  await panel.getByText('Close',{exact:true}).click();
+  assert.equal(await banner.count(),0);
+  await advance('2026-03-28T08:15:00Z');
+  await banner.waitFor();
+  assert.ok(!(await banner.innerText()).includes('Private'));
+  assert.deepEqual(requests,['GET']);
+  await page.evaluate(()=>{
+    window.restoreStorage=Storage.prototype.setItem;
+    Storage.prototype.setItem=()=>{throw new Error('Storage blocked')};
+  });
+  await banner.getByText('Dismiss today').click();
+  await banner.getByRole('alert').waitFor();
+  assert.equal(await panel.count(),0);
+  assert.deepEqual(requests,['GET']);
+  await page.evaluate(()=>{Storage.prototype.setItem=window.restoreStorage;delete window.restoreStorage});
+  await banner.getByText('Snooze 1 hour').click();
+  await page.reload();
+  await page.getByLabel('Message',{exact:true}).waitFor();
+  assert.equal(await banner.count(),0);
+  await advance('2026-03-28T09:15:00Z');
+  offline=true;
+  await banner.getByText('Daily briefing').click();
+  await panel.getByRole('alert').waitFor();
+  await panel.getByText('Close',{exact:true}).click();
+  await banner.getByText('Dismiss today').click();
+  await advance('2026-03-28T14:00:00Z');
+  assert.equal(await banner.count(),0);
+  await advance('2026-03-29T07:15:00Z');
+  offline=false;
+  await banner.getByText('Daily briefing').click();
+  await panel.getByText('Private goal',{exact:true}).waitFor();
+  assert.deepEqual(await panel.locator('.counts b').allTextContents(),['1','0','0','0']);
+  assert.ok(await panel.evaluate(d=>d.scrollWidth<=d.clientWidth));
+  await panel.getByText('Close',{exact:true}).click();
+  await page.reload();
+  await page.getByLabel('Message',{exact:true}).waitFor();
+  assert.equal(await banner.count(),0);
+  await submitLocal(page,'Show me my daily briefing','Open daily briefing');
+  await panel.getByLabel('Daily reminder').uncheck();
+  await panel.getByText('Save reminder').click();
+  await panel.getByText('Close',{exact:true}).click();
+  await advance('2026-03-30T08:00:00Z');
+  assert.equal(await banner.count(),0);
+  assert.deepEqual(requests,['GET','GET','GET','GET']);
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
 async function projectChatTest(page,width){
   const root='http://127.0.0.1:8000/api/v1/';
   const headers={'X-Aether':'local'};
@@ -542,6 +621,7 @@ async function fileSearch(page) {
 (async () => {
   const browser = await chromium.launch({executablePath:'/usr/bin/chromium', args:['--no-sandbox','--disable-dev-shm-usage']});
   try {
+    await briefingTest(browser);
     for (const width of [1440,420,390]) {
       const page = await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(9000);

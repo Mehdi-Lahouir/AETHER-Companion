@@ -62,3 +62,9 @@ The workspace derives the review from its existing read. No scheduler, extra dat
 An item save resets its activity timestamp. Edits to other items, project details and journal entries leave it unchanged. Existing rows start at migration time because the database previously recorded only creation dates. A quiet goal indicates no recent edits to that record. It cannot establish whether the user worked on the goal elsewhere.
 
 Open items appear once in the earliest applicable group. Within a group, higher priority comes first, then earlier deadlines or longer inactivity, then title and ID. The first row supplies the suggested focus. Editing uses the same revision checks as the standard workspace.
+
+## 014 Daily briefings
+
+The in-app reminder is off by default. Local storage holds a wall-clock time, the last handled calendar date and an optional snooze expiry under `aether.daily-briefing.v1`. No project details enter this record. Tabs reconcile changes through storage events and recheck the clock on focus and visibility changes. A closed browser runs no scheduler.
+
+The banner requires no workspace fetch. Opening a briefing reads the workspace and reuses the project review ranking. A failed read leaves the reminder available for retry. The briefing never creates a chat, updates work items or calls the model.

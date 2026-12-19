@@ -26,11 +26,13 @@ export function reviewProjects(projects:Project[],today:string){
   rows.sort((a,b)=>a.group-b.group || priority[a.item.priority]-priority[b.item.priority] ||
     (a.group===3?b.age-a.age:a.due-b.due) || a.item.title.localeCompare(b.item.title) ||
     a.item.id.localeCompare(b.item.id));
-  const groups=['Overdue','Due today','Next 7 days','Goals to revisit'].map((title,index)=>
-    ({title,rows:rows.filter(r=>r.group===index)})).filter(g=>g.rows.length);
+  const categories=['Overdue','Due today','Next 7 days','Goals to revisit'].map((title,index)=>
+    ({title,rows:rows.filter(r=>r.group===index)}));
+  const groups=categories.filter(g=>g.rows.length);
+  const counts=categories.map(g=>({title:g.title,count:g.rows.length}));
   const first=rows[0];
   const action=!first?'':first.group===0?'Finish this item or choose a realistic deadline.':
     first.group===1?'Set aside time for this today.':first.group===2?'Check what needs to happen before the deadline.':
       'Choose a next step or update the goal’s status.';
-  return {groups,first,action,count:rows.length};
+  return {groups,first,action,count:rows.length,counts};
 }

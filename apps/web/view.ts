@@ -65,6 +65,7 @@ export const template = `
         @if (!sidebar) { <button class="icon" title="New chat" [disabled]="locked" (click)="newChat()"><ae-icon name="plus"/></button> }
       </div>
     </header>
+    <daily-briefing #daily (review)="workspace.open(false,false,true)"/>
     <div class="workspace" [class.empty]="!messages.length">
       <section #thread aria-label="Conversation" (scroll)="follow=thread.scrollHeight-thread.scrollTop-thread.clientHeight<70">
         @if (!messages.length) {
@@ -150,7 +151,7 @@ export const template = `
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
   <file-finder #finder/>
-  <personal-workspace #workspace/>
+  <personal-workspace #workspace (brief)="daily.open()"/>
   <project-context #contextPanel (changed)="error=''"/>
   <dialog #shortcuts aria-label="File shortcuts" class="shortcuts">
     <div class="title">File shortcuts<button class="icon" title="Close shortcuts" (click)="shortcuts.close()"><ae-icon name="close"/></button></div>
