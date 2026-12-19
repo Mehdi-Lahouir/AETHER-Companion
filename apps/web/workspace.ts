@@ -1,5 +1,6 @@
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {Icon} from './visuals';
+import {Approval, PersonalPlanner} from './planner';
 
 type Details={title:string;description:string};
 type Fields=Details & {
@@ -8,10 +9,10 @@ type Fields=Details & {
   due:string|null;
   status:'todo'|'active'|'done';
 };
-type Item=Fields & {id:string};
+export type Item=Fields & {id:string};
 type JournalFields=Details & {kind:'note'|'idea'|'decision';alternatives:string;choice:string};
 type Entry=JournalFields & {id:string;created:string};
-type Project=Details & {id:string;revision:number;items:Item[];entries:Entry[]};
+export type Project=Details & {id:string;revision:number;items:Item[];entries:Entry[]};
 type Draft={project?:Project;item?:Item;entry?:Entry;fields:Details|Fields|JournalFields};
 type Row={project:Project;item:Item};
 const priority={high:0,normal:1,low:2};
@@ -23,7 +24,7 @@ function localDate(){
 }
 
 @Component({
-  selector:'personal-workspace',standalone:true,imports:[Icon],
+  selector:'personal-workspace',standalone:true,imports:[Icon,PersonalPlanner],
   styles:[`
     dialog{width:min(94%,720px);max-height:90dvh;overflow-wrap:anywhere;overscroll-behavior:contain}
     .bar,.entry,.summary{display:flex;align-items:center;gap:8px}
@@ -58,11 +59,14 @@ function localDate(){
     }
   `],
   template:`
-  <dialog #panel aria-label="Personal workspace" (cancel)="busy && $event.preventDefault()">
+  <dialog #panel aria-label="Personal workspace" (cancel)="busy && $event.preventDefault()" (close)="!panel.open && resetPlanner()">
     <div class="title">Personal workspace
       <button class="icon" title="Close workspace" [disabled]="busy" (click)="panel.close()"><ae-icon name="close"/></button>
     </div>
-    @if (draft; as d) {
+    @if (planning) {
+      <personal-planner [projects]="projects" [selected]="todayView?'':selected" [today]="today" [saving]="busy"
+        (leave)="planning=false;message=''" (apply)="applyPlan($event)"/>
+    } @else if (draft; as d) {
       <form (submit)="$event.preventDefault();save()">
         <h3>{{editing?'Edit':'New'}} {{entity}}</h3>
         @if (fields || journalFields) { <small>{{d.project?.title}}</small> }
@@ -115,6 +119,7 @@ function localDate(){
           </select>
         }
         <button class="primary" [disabled]="busy" (click)="projectEdit()"><ae-icon name="plus"/>New project</button>
+        <button class="primary" [disabled]="busy || !projects.length" (click)="beginPlan()"><ae-icon name="star"/>AI planner</button>
         <button [disabled]="busy" (click)="refresh()">Refresh</button>
       </div>
       @if (todayView) {
@@ -187,6 +192,7 @@ export class PersonalWorkspace {
   selected='';
   todayView=false;
   journal=false;
+  planning=false;
   entryKinds:JournalFields['kind'][]=['note','idea','decision'];
   today=localDate();
   dayLabel='';
@@ -212,12 +218,36 @@ export class PersonalWorkspace {
   }
   created(entry:Entry){return new Date(entry.created).toLocaleDateString(undefined,{dateStyle:'medium'});}
 
-  open(today=false){
+  open(today=false,planner=false){
     this.cancelEdit();
+    this.planning=false;
     this.journal=false;
     this.todayView=today;
     this.panel.nativeElement.showModal();
-    this.refresh();
+    void this.update().then(()=>{if(planner && !this.message && this.panel.nativeElement.open) this.beginPlan();});
+  }
+  beginPlan(){
+    this.today=localDate();
+    this.planning=true;
+    this.message='';
+    this.cd.markForCheck();
+  }
+  resetPlanner(){this.planning=false;this.message='';}
+  applyPlan(plan:Approval){
+    const project=plan.project;
+    void this.update(async()=>{
+      const base='/'+project.id;
+      if(plan.kind==='day'){
+        await this.request(base+'/entries','POST',{revision:project.revision,kind:'note',
+          title:'Daily schedule · '+plan.date,description:plan.description});
+      } else {
+        await this.request(base+'/goals/'+plan.goal.id+'/tasks','POST',{revision:project.revision,tasks:plan.tasks});
+      }
+      this.planning=false;
+      this.todayView=false;
+      this.journal=plan.kind==='day';
+      this.selected=project.id;
+    });
   }
   group(item:Item){
     if(item.status==='done') return 4;

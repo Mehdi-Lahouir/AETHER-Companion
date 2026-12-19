@@ -34,6 +34,15 @@ Open **Journal** and select a project to capture notes, ideas and decisions. For
 
 Edit a project, item or journal entry to find its delete button. Confirming project deletion removes every item and journal entry in that project. The workspace shares the local database with other users of this app. Temporary chat does not disable workspace saves.
 
+### AI planner
+
+Open **Workspace → AI planner** or type `/planner` or *Plan my day*. Pick a project. No model request is made until you select **Generate plan**.
+
+- **Daily schedule** lets you select up to eight open items, a start time and 15–480 minutes. The local model suggests a next action and duration for each item. AETHER puts overdue work first and fits the blocks into your budget. Review or edit the blocks, then save them as a journal note or discard the plan. Saving leaves existing deadlines and statuses unchanged.
+- **Break down a goal** proposes up to five tasks for one open goal. Edit the titles, priorities and dates or remove suggestions before selecting **Approve tasks**. The project keeps the original goal open. Tasks are independent after creation.
+
+The planner uses your browser's local date and a time window you choose. It does not read a calendar, set alarms or start work automatically. Closing the planner discards an unsaved proposal. The regular Today view and manual editing still work without the model.
+
 ### File shortcuts in chat
 
 Select the folder icon beside the thinking mode for examples. AETHER recognizes a small set of English phrases and slash commands in the message box. Look for **Outside chat** before pressing Enter. If the label is absent, the message follows the ordinary chat and memory settings. Choose **Use chat** or prefix the message with `/chat` to discuss a command instead.
@@ -197,7 +206,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
-| Workspace | PostgreSQL stores projects, tasks, milestones, goals, deadlines and journal entries. These records stay out of chat prompts and memory retrieval. |
+| Workspace | PostgreSQL stores projects, work items and journal entries. Generating a plan sends the local model only the selected titles, types, priorities, statuses, deadlines, date and optional time budget. Project names, descriptions and journal entries stay out of planning. The planner does not save a chat or create memories. |
 | Document library | Explicitly saved base names, timestamps, extracted passages and optional embeddings live in PostgreSQL. Remove snapshots separately from file selections, conversations and memories. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
 | Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. Ask documents sends the question and selected passages to local inference without saving them to chat or memory. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
@@ -279,6 +288,12 @@ Run the workspace integration test from PowerShell to check persistence, stale e
 
 ```powershell
 Get-Content -Raw -Encoding utf8 tests/workspace_integration.py | docker compose exec -T app python -
+```
+
+With the default model available and the browser image built, run the live planner check. It uses fictional workspace items, requests a schedule and a goal breakdown, then verifies that discarding both proposals causes no workspace writes.
+
+```powershell
+Get-Content -Raw -Encoding utf8 tests/planner_live.cjs | docker run --rm -i --network "container:$(docker compose ps -q app)" aether-companion-browser node -
 ```
 
 With both local models provisioned, run the live library check from PowerShell. It creates a disposable snapshot, indexes it, verifies a cited answer and checks that removal clears the stored passages and embeddings.

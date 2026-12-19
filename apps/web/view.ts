@@ -155,6 +155,7 @@ export const template = `
     <ul>
       <li>Find my files about solar panels</li>
       <li>What should I work on today?</li>
+      <li>Plan my day</li>
       <li>Search my library for invoices</li>
       <li>Ask my library when the contract expires</li>
       <li>Research my library: Compare the two project deadlines</li>

@@ -82,10 +82,50 @@ async function workspaceTest(page) {
     await field('Status').selectOption('active');
     await button('Save item').click();
     await row(project+' task').getByText(/In progress/).waitFor();
+    const planner='**/api/v1/planner/*';
+    const sent=[];
+    await page.route(planner,route=>{
+      const request=route.request();
+      sent.push(request.postDataJSON());
+      const json=request.url().endsWith('/goal')?{tasks:['Draft notes','Share notes']}:
+        {blocks:[{source:1,action:'Write draft',minutes:30}]};
+      return route.fulfill({json});
+    });
+    await panel.getByTitle('Close workspace').click();
+    await submitLocal(page,'Plan my day','Open AI planner');
+    await field('Planning project').selectOption({label:project});
+    await panel.getByRole('checkbox',{name:new RegExp(project+' task')}).check();
+    await field('Start time').fill('09:00');
+    await button('Generate plan').click();
+    await panel.getByText('09:00 – 09:30').waitFor();
+    assert.deepEqual(sent[0].items,[{title:project+' task',kind:'task',priority:'high',due:today,status:'active'}]);
+    await field('Minutes').fill('200');
+    assert.ok(await button('Save schedule to journal').isDisabled());
+    await field('Minutes').fill('25');
+    await button('Save schedule to journal').click();
+    await row('Daily schedule').getByText(/09:00 – 09:25/).waitFor();
+    await button('Projects').click();
+    for(const discard of [true,false]){
+      await button('AI planner').click();
+      await button('Break down a goal').click();
+      await field('Open goal').selectOption({label:project+' goal'});
+      await button('Generate plan').click();
+      await field('Task 1').fill('Prepare agenda');
+      await button('Remove').last().click();
+      if(discard){
+        await button('Discard plan').click();
+        await panel.getByText('0 of 3 complete · 0%').waitFor();
+      } else {
+        await button('Approve tasks').click();
+        await row('Prepare agenda').waitFor();
+        assert.equal(await row('Share notes').count(),0);
+      }
+    }
+    await page.unroute(planner);
     await row(project+' goal').getByTitle('Edit item').click();
     await button('Delete item').click();
     await button('Confirm deletion').click();
-    await panel.getByText('0 of 2 complete · 0%').waitFor();
+    await panel.getByText('0 of 3 complete · 0%').waitFor();
     await panel.getByTitle('Edit project').click();
     await button('Delete project').click();
     await button('Keep').click();

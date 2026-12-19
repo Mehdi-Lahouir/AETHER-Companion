@@ -258,7 +258,7 @@ class Companion implements OnDestroy {
     if(command) {
       this.error='';
       switch(command.kind) {
-        case 'workspace': this.workspace.open(command.today); break;
+        case 'workspace': this.workspace.open(command.today,command.planner); break;
         case 'find': this.finder.find(command.query); break;
         case 'library': this.finder.library.open(command.query,command.ask); break;
         case 'research': this.finder.library.open(command.query,false,true); break;

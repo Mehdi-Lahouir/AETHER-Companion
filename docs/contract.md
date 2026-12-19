@@ -50,6 +50,14 @@ Each project also contains an `entries` array, newest first. Entries include `ti
 
 Each successful write after creation increments the project revision. Retrieve the new revision before the next write. A stale revision returns 409. An item or entry outside the requested project returns 404 and rolls back the revision change. Deleting a project cascades to its items and journal entries.
 
+## Personal planner
+
+POST `/api/v1/planner/day` and `/api/v1/planner/goal` require `X-Aether: local`. Both accept a local `today` date in YYYY-MM-DD format and an `items` array. Each item contains only `title`, `kind`, `priority`, open `status` and nullable `due`. Extra fields are rejected. The endpoints have no database dependency.
+
+Day planning accepts 1–8 open items and an integer `minutes` budget of 15–480. Each returned block has a one-based `source`, positive integer `minutes` and short `action`. Each source must appear exactly once. The server orders blocks by deadline group, priority and due date, scaling over-budget totals to fit. The browser computes times from the chosen start and can save the reviewed schedule through the existing journal endpoint.
+
+Goal planning accepts one open goal without a time budget. It returns 1–5 task titles. To commit reviewed tasks, POST `/api/v1/workspace/{project}/goals/{goal}/tasks` with the project revision and a `tasks` array. Each task contains a title and optional description, priority and due date. A single transaction checks the revision and goal, increments the project revision once and creates all tasks as `todo`. A stale revision or unavailable goal returns 409. Duplicate titles within a batch return 422.
+
 ## Local history
 
 All routes below require the same X-Aether header, including reads. The base path is `/api/v1/conversations`. Responses disable caching.

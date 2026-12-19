@@ -27,6 +27,8 @@
 **/research-traces
 **/workspace-backups
 **/workspace-samples
+**/planner-samples
+**/planner-exports
 **/organizer-sandbox
 **/organizer-journal
 **/*.sqlite*

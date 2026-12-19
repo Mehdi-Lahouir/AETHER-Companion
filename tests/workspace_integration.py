@@ -47,6 +47,15 @@ try:
     assert snapshot(second)["revision"] == 0
     client.put(path + "/entries/" + entry, json=decision | {"revision": 3, "choice": "Hosted"}).raise_for_status()
     assert snapshot(first)["entries"][0]["choice"] == "Hosted"
+    goal = client.post(url + "/" + second + "/items", json=fields | {"kind": "goal"}).raise_for_status().json()["id"]
+    tasks = {"revision": 1, "tasks": [{"title": "Build"}, {"title": "Review", "priority": "high"}]}
+    batch = url + "/" + second + "/goals/" + goal + "/tasks"
+    assert client.post(path + "/goals/" + goal + "/tasks", json=tasks | {"revision": 4}).status_code == 409
+    assert client.post(batch, json=tasks | {"tasks": [{"title": "Build"}, {"title": "build"}]}).status_code == 422
+    assert len(snapshot(second)["items"]) == 1
+    assert client.post(batch, json=tasks).raise_for_status().json() == {"added": 2}
+    assert client.post(batch, json=tasks).status_code == 409
+    assert len(snapshot(second)["items"]) == 3 and snapshot(second)["revision"] == 2
     client.request("DELETE", path, json={"revision": 4}).raise_for_status()
     created.remove(first)
     with engine.connect() as conn:

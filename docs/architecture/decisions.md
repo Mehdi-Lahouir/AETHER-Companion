@@ -40,3 +40,11 @@ Automatic routing uses a small English and French phrase list. The coding role t
 Projects, work items and journal entries use the local PostgreSQL connection independently of model status. A project and its children share one revision. Every mutation checks that revision inside the write transaction, including deletion of child records. Foreign keys scope child records and cascade project deletion. Journal entries are separate from work items so notes and decisions never affect progress.
 
 The browser compares date-only deadlines with its local calendar day. Today opens without a model call and orders work by deadline group, priority, date and title. Nothing in the workspace is automatically supplied to chat or memory.
+
+## 011 Personal planner
+
+The planner is an explicit opt-in from the workspace. Its two generation endpoints receive selected fields without project identifiers, journal text or descriptions. They share the chat governor and inference lock, use the default model with a 640-token output budget and have no database dependency. Model output cannot select a project, access tools or trigger a write.
+
+Daily schedules must reference every selected item exactly once. The server orders the proposed actions using the same deadline and priority groups as Today. It scales over-budget durations to fit, reserving at least a minute for each item. The browser builds consecutive local time ranges and checks the edited total before saving a journal note.
+
+Goal suggestions become ordinary tasks only on explicit approval. The write transaction checks the project revision and verifies that the goal is open and belongs to that project. A repeated submission with the old revision cannot add duplicate tasks. Approved tasks remain independent of later edits to the goal.

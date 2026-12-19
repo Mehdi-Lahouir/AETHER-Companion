@@ -22,9 +22,7 @@ class ProjectEdit(Project, Revision):
     pass
 
 
-class Item(Project, Revision):
-    kind: Literal["task", "milestone", "goal"]
-    status: Literal["todo", "active", "done"] = "todo"
+class TaskFields(Project):
     priority: Literal["high", "normal", "low"] = "normal"
     due: date | None = None
 
@@ -38,6 +36,21 @@ class Item(Project, Revision):
             if parsed.isoformat() == value:
                 return parsed
         raise ValueError("Use YYYY-MM-DD")
+
+
+class Item(TaskFields, Revision):
+    kind: Literal["task", "milestone", "goal"]
+    status: Literal["todo", "active", "done"] = "todo"
+
+
+class ApprovedTasks(Revision):
+    tasks: list[TaskFields] = Field(min_length=1, max_length=5)
+
+    @model_validator(mode="after")
+    def distinct_tasks(self) -> Self:
+        if len({" ".join(task.title.split()).casefold() for task in self.tasks}) != len(self.tasks):
+            raise ValueError("Choose distinct task titles.")
+        return self
 
 
 class Entry(Project, Revision):
@@ -139,6 +152,21 @@ def remove_entry(key: UUID, entry: UUID, body: Revision, conn: DB) -> dict[str, 
     if not result.first():
         raise HTTPException(404, "Entry not found in this project.")
     return {"removed": True}
+
+
+@router.post("/{key}/goals/{goal}/tasks")
+def add_goal_tasks(key: UUID, goal: UUID, body: ApprovedTasks, conn: DB) -> dict[str, int]:
+    reserve(conn, key, body.revision)
+    if not conn.scalar(text("""
+        SELECT id FROM work_items WHERE project=:project AND id=:goal
+          AND kind='goal' AND status<>'done'
+    """), {"project": key, "goal": goal}):
+        raise HTTPException(409, "Goal unavailable. Refresh before planning again.")
+    conn.execute(text("""
+        INSERT INTO work_items(id,project,title,description,kind,priority,status,due)
+        VALUES (:id,:project,:title,:description,'task',:priority,'todo',:due)
+    """), [{"id": uuid4(), "project": key, **task.model_dump()} for task in body.tasks])
+    return {"added": len(body.tasks)}
 
 
 @router.post("/{key}/items")

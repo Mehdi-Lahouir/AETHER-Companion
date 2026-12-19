@@ -1,7 +1,7 @@
 // Only a submitted composer draft can become a local request. No model output is parsed.
 export type MoveDraft = {src:string;folder:string;name:string};
 type Request =
-  | {kind:'workspace';label:string;today:boolean}
+  | {kind:'workspace';label:string;today:boolean;planner?:boolean}
   | {kind:'find';label:string;query:string}
   | {kind:'library';label:string;query:string;ask:boolean}
   | {kind:'research';label:string;query:string}
@@ -37,6 +37,8 @@ function draftMove(verb:string,args:string):Request {
 
 export function localRequest(input:string):Request|undefined {
   const value=input.trim().replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  if(/^(?:\/planner|plan my day|help me plan my day)[.?]?$/i.test(value))
+    return {kind:'workspace',label:'Open AI planner',today:true,planner:true};
   if(/^(?:\/today|what should i (?:work on|focus on) today\??|show my tasks for today)$/i.test(value))
     return {kind:'workspace',label:'Open Today',today:true};
   if(/^(?:\/workspace|\/projects|show my projects|open my workspace)$/i.test(value))
