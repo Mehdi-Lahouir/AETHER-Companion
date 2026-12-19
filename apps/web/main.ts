@@ -5,6 +5,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 
 import {Icon, Wave} from './visuals';
 import {MemoryCenter} from './memory';
+import {FileFinder} from './finder';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js/lib/common';
@@ -46,10 +47,12 @@ type Status = {
 @Component({
   selector: 'companion-root',
   standalone: true,
-  imports: [Icon, Wave, MemoryCenter],
+  imports: [Icon, Wave, MemoryCenter, FileFinder],
   template
 })
 class Companion implements OnDestroy {
+  @ViewChild(FileFinder) finder!: FileFinder;
+  get finding() { return /^\/find(?:\s|$)/i.test(this.current.draft.trimStart()); }
   @ViewChild(MemoryCenter) memory!: MemoryCenter;
   ngAfterViewInit() { void this.memory.count(); }
   clearRecall() {
@@ -237,6 +240,11 @@ class Companion implements OnDestroy {
   async send(retry=false) {
     const thread = this.thread.nativeElement;
     const content = retry ? this.messages.at(-2)!.content : this.current.draft.trim();
+    if (!retry && this.finding && !this.locked) {
+      this.finder.open(content.slice(5).trim());
+      this.current.draft='';
+      return;
+    }
     if (!content || this.locked || this.notice) return;
     this.error = '';
     this.running = true;

@@ -3,13 +3,16 @@ WORKDIR /web
 COPY apps/web/package*.json .
 RUN npm ci --no-audit --no-fund
 FROM dependencies AS web
-COPY apps/web .
+COPY apps/web/*.ts apps/web/tsconfig.json .
+COPY apps/web/public/index.html apps/web/public/style.css public/
+RUN cp node_modules/pdfjs-dist/build/pdf.min.mjs node_modules/pdfjs-dist/build/pdf.worker.min.mjs public/ && cp node_modules/pdfjs-dist/LICENSE public/pdfjs-license.txt && cp node_modules/fflate/LICENSE public/fflate-license.txt
 RUN cp node_modules/@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2 public/manrope.woff2 && cp node_modules/@fontsource-variable/manrope/LICENSE public/manrope-license.txt
 RUN npx tsc --strict --experimentalDecorators --noEmit --target es2022 --moduleResolution bundler --module esnext main.ts && npx esbuild main.ts --bundle --minify --tsconfig=tsconfig.json --outfile=public/app.js
 
 FROM node:22-alpine AS browser
 WORKDIR /tests
 RUN apk add --no-cache chromium && npm install --no-audit --no-fund playwright-core@1.56.1
+COPY --from=dependencies /web/node_modules/fflate ./node_modules/fflate
 COPY apps/web/test/browser.cjs .
 CMD ["node","browser.cjs"]
 

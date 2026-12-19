@@ -165,4 +165,25 @@ dialog form button{display:inline-flex}
 .memory-panel [role=alert]{color:#e28d54;margin:8px 0}
 .memory-panel summary,.recall summary{cursor:pointer;color:var(--accent)}
 .recall,.memory-panel details{font-size:13px;margin:6px 0}
+.finder{width:min(94%,650px);max-height:88dvh;overscroll-behavior:contain}
+.finder .actions,.find-modes,.find-query,.hit-head,.finder details div{display:flex;align-items:center;gap:8px}
+.finder .actions,.find-modes{flex-wrap:wrap}
+.finder .primary{background:var(--wash);color:var(--accent)}
+.finder .selection,.hit{border:1px solid var(--edge);background:var(--soft);border-radius:14px;padding:14px;margin:14px 0;overflow-wrap:anywhere}
+.finder small{display:block;line-height:1.55}
+.finder summary{cursor:pointer;color:var(--accent);margin-top:8px}
+.finder details{max-height:170px;overflow:auto}
+.finder details div,.hit-head{justify-content:space-between}
+.find-query input,.find-modes select{padding:10px;border:1px solid var(--edge);border-radius:10px;background:var(--card);color:var(--text);font:inherit}
+.find-query input{flex:1}
+.find-modes{margin:10px 0}
+.find-modes select{font-size:13px}
+.find-status{color:var(--accent);margin-top:12px}
+.finder .excerpt{margin-top:10px;line-height:1.65}
+.switcher{display:flex;gap:4px;padding:4px;background:var(--soft);border-radius:13px;margin:12px 0}
+.switcher button{flex:1;justify-content:center}
+.switcher button[aria-pressed=true]{color:var(--accent);background:var(--wash)}
+.collision{color:#e28d54;font-size:13px}
+@media(max-width:399px){.pick-folder{display:none}}
+@media(max-width:480px){.finder{padding:16px}.finder button{font-size:12px;padding:8px}.finder .actions{gap:4px}}
 @media(max-width:480px){.retention{font-size:11px}}

@@ -1,6 +1,7 @@
 import {Component, Input, ElementRef, AfterViewInit, inject} from '@angular/core';
 
 const paths: Record<string,string> = {
+  folder:'M3 5h7l2 3h9v12H3zM3 10h18',
   memory:'M12 5 3 10l9 5 9-5-9-5ZM3 14l9 5 9-5M3 18l9 5 9-5M12 1v4',
   export:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   panel:'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2M9 4v16',

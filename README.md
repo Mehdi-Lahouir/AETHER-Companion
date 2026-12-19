@@ -21,6 +21,19 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 - **Work across conversations.** Search saved titles and messages, rename or delete chats, export a conversation as JSON and regenerate the latest reply. Markdown and syntax highlighting are built in.
 - **See what your computer is doing.** Open the model name or status indicator to check CPU, free memory, model placement and queue activity.
 - **Choose a resource budget.** The Rust Resource Governor checks capacity before generation. One request runs at a time and one more can wait up to 90 seconds.
+- **Find a document.** Choose files in the browser, search their contents and preview an organization plan without changing the originals.
+
+### Find files
+
+Open **Find files → Try sample files** for a demo. You can also type `/find my solar panel notes` in the composer. This opens a search in the current tab without sending a chat message. Choose a folder or individual documents and review the selection before searching.
+
+| Method | Where the search runs |
+| --- | --- |
+| File names | Browser only, using names and relative paths |
+| Names + contents | Browser only, including text from PDF, DOCX, Markdown, TXT and CSV |
+| Meaning + text | Local BGE-M3 compares the query with up to 12 file names and excerpts |
+
+Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear access** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
 
 ### Conversation modes
 
@@ -116,7 +129,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
-| Personal files | The default runtime mounts no personal folders. AETHER cannot search, move or delete files on your laptop. |
+| Personal files | The runtime mounts no personal folders. The browser reads only selected documents. Semantic search sends bounded excerpts and file names to the local API. Searches are separate from chat history and memory. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
 
 **History is shared by everyone who can use this local app.** PostgreSQL listens on a private Unix socket with no TCP port. Its database lives in the `history` Docker volume without application-level encryption. Anyone with sufficient Docker access can read it. Use the export button in a conversation to download a plain JSON copy. Deleting a conversation removes its database rows, but copies already open in other tabs and exported files can remain. Avoid `docker compose down -v` unless you intend to erase project volumes, including history and models.
@@ -195,7 +208,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Upcoming work includes opt-in file discovery, document search with citations and permission-based file organization. Host folders remain inaccessible by default.
+Upcoming work includes answers with document citations and approved, reversible file operations. File discovery is read-only and requires a browser selection.
 
 ## Licensing
 

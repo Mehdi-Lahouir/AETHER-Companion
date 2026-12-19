@@ -13,3 +13,8 @@
 **/target
 **/aether-chat-*.json
 **/aether-memories-*.json
+**/aether-file-plan-*.json
+**/local-documents
+**/file-search-samples
+**/test-results
+**/playwright-report

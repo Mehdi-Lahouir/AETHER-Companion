@@ -14,6 +14,9 @@ export const template = `
       <ae-icon name="plus"/>New chat <kbd>Alt N</kbd>
     </button>
     <memory-center (changed)="clearRecall()"/>
+    <button class="memory-link" (click)="finder.open()"><ae-icon name="folder"/>Find files
+      @if (finder.docs.length) { <small>{{finder.docs.length}}</small> }
+    </button>
     <label class="search"><ae-icon name="search"/><input type="search" placeholder="Search chats" aria-label="Search chats"
       maxlength="200" [value]="query" (input)="search($any($event.target).value)"></label>
     <h2>Conversations</h2>
@@ -117,7 +120,7 @@ export const template = `
             @if (running && !syncing) {
               <button class="send" title="Stop generation" (click)="controller.abort()"><ae-icon name="stop"/></button>
             } @else {
-              <button class="send" title="Send message" [disabled]="locked || !!notice || !current.draft.trim()" (click)="send()"><ae-icon name="send"/></button>
+              <button class="send" [title]="finding?'Find files':'Send message'" [disabled]="locked || (!!notice && !finding) || !current.draft.trim()" (click)="send()"><ae-icon [name]="finding?'folder':'send'"/></button>
             }
           </div>
         </div>
@@ -132,6 +135,7 @@ export const template = `
     </div>
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
+  <file-finder #finder/>
   <dialog #system>
     <div class="title">System status<button class="icon" title="Close" (click)="system.close()"><ae-icon name="close"/></button></div>
     @if (status; as s) {

@@ -1,19 +1,20 @@
 import asyncio
 import json
+import math
 import os
 from collections.abc import AsyncGenerator, AsyncIterator
-from typing import Literal, Protocol
+from typing import Annotated, Literal, Protocol
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from history import Mode, router
-from memory import recall
+from history import Mode, local, router
+from memory import embed, recall
 from memory import router as memory_router
 
 app = FastAPI()
@@ -236,6 +237,36 @@ async def chat(body: Chat, x_aether: str = Header()) -> StreamingResponse:
     if waiting.locked():
         raise HTTPException(409, "Queue full")
     return StreamingResponse(schedule(body, policy), media_type="application/x-ndjson")
+
+
+class FileSearch(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    query: str = Field(min_length=1, max_length=300)
+    excerpts: list[Annotated[str, Field(min_length=1, max_length=900)]] = Field(
+        min_length=1, max_length=12
+    )
+
+
+def similarity(a: list[float], b: list[float]) -> float:
+    denominator = math.hypot(*a) * math.hypot(*b)
+    if not denominator:
+        return 0.0
+    return round(sum(x * y for x, y in zip(a, b, strict=True)) / denominator, 4)
+
+
+@app.post("/api/v1/skills/file-search/rank", dependencies=[Depends(local)])
+async def rank_files(body: FileSearch) -> dict[str, list[float]]:
+    # This operation has no filesystem or database capability. Never interpret text as commands.
+    if not (await metrics()).allowed:
+        raise HTTPException(503, "Resource limit reached")
+    if slot.locked() or waiting.locked():
+        raise HTTPException(409, "Model busy")
+    async with slot:
+        try:
+            question, *documents = await embed([body.query, *body.excerpts])
+            return {"scores": [similarity(question, doc) for doc in documents]}
+        except (httpx.HTTPError, KeyError, TypeError, ValueError):
+            raise HTTPException(503, "Local embeddings unavailable") from None
 
 
 app.mount("/", StaticFiles(directory="public", html=True))

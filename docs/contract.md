@@ -1,5 +1,11 @@
 # Local HTTP contract
 
+## File search
+
+POST `/api/v1/skills/file-search/rank` requires `X-Aether: local`. Supply a nonblank query of up to 300 characters and an array named `excerpts` containing 1–12 nonblank strings of up to 900 characters each. Unknown fields are rejected. The response has a `scores` array of cosine similarities in input order. The endpoint accepts text only. It never opens a file or writes a history or memory record. Expect 409 for model contention, 503 for resource pressure or unavailable embeddings and 422 for invalid inputs.
+
+## Chat and health
+
 GET /api/health returns API liveness. GET /api/status reports the configured model tag, state (ready, missing or offline), busy flag and Governor metrics (cpu percent, free_mb in MiB, min_mb, max_cpu and allowed). Ready means installed. Loading occurs on demand. A monitoring failure returns 503.
 
 POST /api/chat requires application/json and X-Aether set to local. Example request

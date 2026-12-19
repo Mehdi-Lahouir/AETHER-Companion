@@ -20,6 +20,27 @@ def test_health_and_guard():
     assert client.post("/api/chat", headers=headers, json={"messages":[]}).status_code == 422
 
 
+def test_file_ranking_permissions_and_budget(monkeypatch):
+    url = "/api/v1/skills/file-search/rank"
+    payload = {"query": "bike", "excerpts": ["bicycle", "rain"]}
+    sample = main.Metrics(cpu=20, free_mb=100, allowed=False, min_mb=200, max_cpu=95,
+                          mode="eco", keep_seconds=0)
+    monkeypatch.setattr(main, "metrics", AsyncMock(return_value=sample))
+    encoder = AsyncMock(return_value=[[1, 0], [1, 0], [0, 1]])
+    monkeypatch.setattr(main, "embed", encoder)
+    assert client.post(url, json=payload).status_code == 422
+    for bad in [{"path": "/tmp"}, {"query": " "}, {"excerpts": ["a"] * 13},
+                {"excerpts": ["a" * 901]}]:
+        assert client.post(url, headers=headers, json=payload | bad).status_code == 422
+    assert client.post(url, headers=headers, json=payload).status_code == 503
+    encoder.assert_not_awaited()
+    sample.allowed = True
+    response = client.post(url, headers=headers, json=payload)
+    assert response.json() == {"scores": [1.0, 0.0]}
+    assert response.headers["cache-control"] == "no-store"
+    assert not main.slot.locked()
+
+
 def test_policy_and_stream(monkeypatch):
     async def generate(chat, keep):
         assert keep == 0

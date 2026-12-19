@@ -231,19 +231,24 @@ def rank(query: str, batch: list[tuple[UUID, int, str]],
         return [r[2] for r in sorted(ranked, reverse=True)[:3]]
 
 
+async def embed(inputs: list[str]) -> list[list[float]]:
+    async with httpx.AsyncClient(timeout=120, trust_env=False) as client:
+        response = await client.post("http://ollama:11434/api/embed", json={
+            "model": encoder, "input": inputs,
+            "keep_alive": 0, "options": {"num_ctx": 2048},
+        })
+    vectors: list[list[float]] = response.raise_for_status().json()["embeddings"]
+    if len(vectors) != len(inputs) or any(len(v) != 1024 for v in vectors):
+        raise ValueError("Unexpected embedding dimensions")
+    return vectors
+
+
 async def recall(query: str) -> tuple[list[str], bool]:
     active, batch = await run_in_threadpool(pending_vectors)
     if not active:
         return [], False
     try:
-        async with httpx.AsyncClient(timeout=90, trust_env=False) as client:
-            response = await client.post("http://ollama:11434/api/embed", json={
-                "model": encoder, "input": [query[:1000], *[item[2] for item in batch]],
-                "keep_alive": 0, "options": {"num_ctx": 2048},
-            })
-        vectors = response.raise_for_status().json()["embeddings"]
-        if len(vectors) != len(batch)+1 or any(len(v) != 1024 for v in vectors):
-            raise ValueError("Unexpected embedding dimensions")
+        vectors = await embed([query[:1000], *[item[2] for item in batch]])
         return await run_in_threadpool(rank, query, batch, vectors), False
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
         return await run_in_threadpool(rank, query, [], []), True

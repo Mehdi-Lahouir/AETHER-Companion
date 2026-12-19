@@ -1,0 +1,24 @@
+# Finding documents
+
+Open **Find files** or enter `/find` followed by a description in the chat composer. The command opens the finder and leaves the conversation unchanged. Try the sample files before selecting your own. The folder picker is hidden below 400 CSS pixels because Chromium can suppress it in small windows. Individual selection remains available.
+
+## Access and data flow
+
+1. Pick a folder or individual files. A folder selection includes its subfolders. Some browsers describe selection as uploading. The app receives browser File objects and does not upload the original files to the server.
+2. Expand **Review selection** and remove anything private before searching. A new selection replaces the previous one. Closing the panel keeps the selection and extracted text available in this tab. Choose **Clear access** or reload to discard them.
+3. Use **File names** to skip text extraction. **Names + contents** reads matching formats in the browser. Text results are plain text. File instructions, links and embedded scripts are never passed to the chat model or executed as actions.
+4. **Meaning + text** is optional. It sends the query, base names and excerpts from up to 12 candidates to the local embedding model, including candidates that may not appear in the final results. The server checks resource availability and uses the same generation slot as chat. A busy or unavailable model falls back to text matches. Stopping a search discards results but cannot recall an already submitted request.
+
+Do not select sensitive folders. Name filters skip dot and tilde prefixes, node_modules, some credential-like names and AETHER chat and memory exports. These heuristics do not detect all personal information. A file's entire text could fit in a short excerpt. Copied relative paths and downloaded plans remain outside the tab after clearing access.
+
+## Coverage
+
+The finder selects up to 100 supported files in browser order. It reads up to 8 MiB per file and 32 MiB per search. Oversize or unreadable files remain searchable by name. Text extraction covers the first 32,000 characters, up to 15 PDF pages, the main DOCX body and UTF-8 text. Image-only scans need OCR, which is not included. Date filters use modification time. Reselect files after changes on disk.
+
+Search uses accent-insensitive term matches against relative paths and extracted text. English and French filler words are ignored. The semantic shortlist prioritizes text matches, then recent files. Only one excerpt per file is compared. The first 12 candidates may miss a document in a larger folder. Narrow the selection or choose a format and date range. No persistent index is created.
+
+## Organization preview
+
+The preview uses the entire selection, independent of search filters. It proposes relative paths under the chosen folder, or a common destination for individually selected files. Matching destination names are compared without case differences. Files outside the selection cannot be checked, and a proposed destination may already exist. Review all suggestions manually.
+
+The optional JSON download contains a format identifier, grouping and an array of proposed source and destination paths with conflict flags. It contains no document excerpts. The application cannot import or execute the plan.

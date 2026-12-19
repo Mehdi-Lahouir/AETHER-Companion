@@ -26,6 +26,9 @@ private/
 *.safetensors
 aether-chat-*.json
 aether-memories-*.json
+aether-file-plan-*.json
+/local-documents/
+/file-search-samples/
 
 # Local tooling, dependency caches and test artifacts
 node_modules/
