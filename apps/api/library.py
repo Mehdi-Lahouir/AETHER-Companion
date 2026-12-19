@@ -43,7 +43,8 @@ class Search(BaseModel):
 @router.get("")
 def listing(conn: DB) -> list[dict[str, object]]:
     return [dict(row) for row in conn.execute(text("""
-        SELECT id,name,saved,COALESCE(encoder=:encoder,false) AS indexed
+        SELECT id,name,saved,COALESCE(encoder=:encoder,false) AS indexed,
+            (SELECT count(*) FROM library_passages WHERE document=library_documents.id) AS parts
         FROM library_documents ORDER BY saved DESC
     """), {"encoder": encoder}).mappings()]
 

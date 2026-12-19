@@ -29,6 +29,8 @@
 **/workspace-samples
 **/planner-samples
 **/planner-exports
+**/project-context-samples
+**/project-context-exports
 **/organizer-sandbox
 **/organizer-journal
 **/*.sqlite*

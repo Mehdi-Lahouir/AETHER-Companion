@@ -11,6 +11,61 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function projectChatTest(page,width){
+  const root='http://127.0.0.1:8000/api/v1/';
+  const headers={'X-Aether':'local'};
+  const title='Scope '+crypto.randomUUID().slice(0,10);
+  const project=(await (await page.request.post(root+'workspace',{headers,
+    data:{title,description:'Excluded text'}})).json()).id;
+  assert.ok(project);
+  const path=root+'workspace/'+project;
+  const panel=page.getByRole('dialog',{name:'Project context'});
+  const picker=page.getByTitle('Project context');
+  let chat,request,revision=0;
+  const answer=route=>{
+    request=route.request().postDataJSON();
+    return route.fulfill({contentType:'application/x-ndjson',body:'{"delta":"Ready"}\n{"done":true}\n'});
+  };
+  await page.route('**/api/chat',answer);
+  try{
+    const item=(await (await page.request.post(path+'/items',{headers,
+      data:{kind:'goal',title:'Launch',revision}})).json()).id;
+    assert.ok(item);
+    revision++;
+    await picker.click();
+    await panel.getByLabel('Project',{exact:true}).selectOption(project);
+    await panel.getByText('goal · Launch').click();
+    await panel.getByText('Preview context').click();
+    const preview=JSON.parse(await panel.locator('pre').innerText());
+    assert.equal(preview.items[0].title,'Launch');
+    assert.equal(preview.description,undefined);
+    await panel.getByText('Link project',{exact:true}).click();
+    const question='Describe '+crypto.randomUUID().slice(0,10);
+    await page.getByLabel('Message',{exact:true}).fill(question);
+    const saved=page.waitForResponse(r=>r.url().endsWith('/conversations') && r.request().method()==='POST');
+    await page.locator('.send').click();
+    chat=await (await saved).json();
+    assert.ok(chat.id);
+    assert.deepEqual(request.project_link.items,[item]);
+    assert.equal(request.use_memory,false);
+    await page.reload();
+    if(width<700) await page.getByTitle('Open sidebar').click();
+    await page.locator('.history').getByText(question).click();
+    await picker.filter({hasText:title}).click();
+    assert.ok(await panel.getByLabel('goal · Launch').isChecked());
+    const updated=page.waitForResponse(r=>r.url().endsWith('/context') && r.request().method()==='PUT');
+    await panel.getByText('Unlink project').click();
+    chat=await (await updated).json();
+    assert.equal(chat.project_link,null);
+    await picker.filter({hasText:'+ Project'}).waitFor();
+  }finally{
+    await page.unroute('**/api/chat',answer);
+    if(chat?.id) await page.request.delete(root+'conversations/'+chat.id,{headers,data:{revision:chat.revision}});
+    await page.request.delete(path,{headers,data:{revision}});
+    await page.reload();
+  }
+}
+
 async function workspaceTest(page) {
   const project='Project '+crypto.randomUUID().slice(0,12);
   const panel=page.getByRole('dialog',{name:'Personal workspace'});
@@ -497,6 +552,7 @@ async function fileSearch(page) {
         return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({route:info})+'\n'+JSON.stringify({delta})+'\n{"done":true}\n'});
       });
       await page.goto('http://127.0.0.1:8000');
+      await projectChatTest(page,width);
       await workspaceTest(page);
       await researchTest(page);
       await localCommands(page);

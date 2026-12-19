@@ -14,5 +14,6 @@ jobs:
       - run: docker compose up -d --wait --no-deps --build app
       - run: docker compose exec -T app python - < tests/memory_integration.py
       - run: docker compose exec -T app python - < tests/workspace_integration.py
+      - run: docker compose exec -T app python - < tests/project_context_integration.py
       - run: docker build --target browser -t aether-companion-browser .
       - run: docker run --rm --network "container:$(docker compose ps -q app)" aether-companion-browser

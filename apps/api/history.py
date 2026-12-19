@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import Connection, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from project_context import Selection, attach, resolve
+
 engine = create_engine(
     "postgresql+psycopg://nobody@/companion?host=/var/run/postgresql",
     pool_size=3, max_overflow=2, pool_pre_ping=True, pool_timeout=5,
@@ -52,10 +54,25 @@ class Rename(Revision):
 
 
 class Turn(Revision):
+    project_link: Selection | None = None
     prompt: str = Field(min_length=1, max_length=12000, pattern=r"^[^\x00]+$")
     answer: str = Field(min_length=1, max_length=65536, pattern=r"^[^\x00]+$")
     replace: bool = False
     mode: Mode = "think"
+
+
+class LinkUpdate(Revision):
+    project_link: Selection | None
+
+
+@router.post("/context/preview")
+def preview_context(body: Selection, conn: DB) -> dict[str, str]:
+    return {"text": resolve(conn, body)}
+
+
+def load_context(link: Selection) -> str:
+    with engine.begin() as conn:
+        return resolve(conn, link)
 
 
 class Search(BaseModel):
@@ -71,8 +88,15 @@ def check(conn: Connection, key: UUID, revision: int) -> None:
         raise HTTPException(409, "Conversation changed in another tab")
 
 
+SUMMARY = """
+    SELECT c.*,cp.selection AS project_link,p.title AS project_title
+    FROM conversations c LEFT JOIN chat_projects cp ON c.id=cp.conversation
+    LEFT JOIN projects p ON cp.project=p.id
+"""
+
+
 def summary(conn: Connection, key: UUID) -> dict[str, object]:
-    row = conn.execute(text("SELECT * FROM conversations WHERE id=:id"), {"id": key}).mappings().one_or_none()
+    row = conn.execute(text(SUMMARY + " WHERE c.id=:id"), {"id": key}).mappings().one_or_none()
     if row is None:
         raise HTTPException(404, "Conversation deleted")
     return dict(row)
@@ -82,11 +106,11 @@ def summary(conn: Connection, key: UUID) -> dict[str, object]:
 @router.post("/search")
 def listing(conn: DB, search: Search | None = None) -> list[dict[str, object]]:
     query = search.query.strip() if search else ""
-    rows = conn.execute(text("""
-        SELECT * FROM conversations c WHERE :q = '' OR strpos(lower(title),lower(:q)) > 0
+    rows = conn.execute(text(SUMMARY + """
+        WHERE :q = '' OR strpos(lower(c.title),lower(:q)) > 0 OR strpos(lower(p.title),lower(:q)) > 0
         OR EXISTS (SELECT FROM messages m WHERE m.conversation_id=c.id
                    AND strpos(lower(m.content),lower(:q)) > 0)
-        ORDER BY updated_at DESC, id
+        ORDER BY c.updated_at DESC, c.id
     """), {"q": query})
     return [dict(row) for row in rows.mappings()]
 
@@ -100,6 +124,14 @@ def detail(key: UUID, conn: DB) -> dict[str, object]:
     """), {"id": key})
     result["messages"] = [dict(row) for row in rows.mappings()]
     return result
+
+
+@router.put("/{key}/context")
+def link_project(key: UUID, body: LinkUpdate, conn: DB) -> dict[str, object]:
+    check(conn, key, body.revision)
+    attach(conn, key, body.project_link)
+    conn.execute(text("UPDATE conversations SET revision=revision+1,updated_at=now() WHERE id=:id"), {"id": key})
+    return summary(conn, key)
 
 
 @router.patch("/{key}")
@@ -129,8 +161,12 @@ def save(body: Turn, conn: DB, key: UUID | None = None) -> dict[str, object]:
         key = uuid4()
         conn.execute(text("INSERT INTO conversations (id,title,revision) VALUES (:id,:title,1)"),
                      {"id": key, "title": " ".join(body.prompt.split())[:80]})
+        if body.project_link:
+            attach(conn, key, body.project_link)
     else:
         check(conn, key, body.revision)
+        if body.project_link is not None:
+            raise HTTPException(422, "Use the context endpoint to update an existing link.")
         conn.execute(text("""
             UPDATE conversations SET revision=revision+1,updated_at=now() WHERE id=:id
         """), {"id": key})
@@ -150,8 +186,9 @@ def save(body: Turn, conn: DB, key: UUID | None = None) -> dict[str, object]:
             INSERT INTO messages (conversation_id,role,content,mode)
             VALUES (:id,:role,:content,:mode)
         """), {"id": key, "role": role, "content": content, "mode": body.mode})
-    if not body.replace:
+    result = summary(conn, key)
+    if not body.replace and not result["project_link"]:
         from memory import propose
 
         propose(conn, key, body.prompt)
-    return summary(conn, key)
+    return result

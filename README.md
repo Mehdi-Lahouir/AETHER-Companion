@@ -34,6 +34,14 @@ Open **Journal** and select a project to capture notes, ideas and decisions. For
 
 Edit a project, item or journal entry to find its delete button. Confirming project deletion removes every item and journal entry in that project. The workspace shares the local database with other users of this app. Temporary chat does not disable workspace saves.
 
+### Chat with a project
+
+1. Select **+ Project** above the message box and choose a workspace project. Only its title is included by default.
+2. Choose a description, up to six work items, up to three journal entries and one numbered passage from a saved library snapshot.
+3. Select **Preview context** to read the exact project data the local model will receive. Select **Link project**, then ask a question such as *Which open task should I tackle first given our last decision?*
+
+Select the project name above the message box to review, change or unlink it. After a project edit, review the updated selection before asking another question. Search chats by project name to resume work. Start a new chat for a clean conversation.
+
 ### AI planner
 
 Open **Workspace → AI planner** or type `/planner` or *Plan my day*. Pick a project. No model request is made until you select **Generate plan**.
@@ -206,6 +214,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
+| Project chats | Saved chats store source references. Temporary links stay in the tab. Linked turns skip memory recall and capture. Deleting the project or selected snapshot removes the link. Previous messages and exports may still quote sources. |
 | Workspace | PostgreSQL stores projects, work items and journal entries. Generating a plan sends the local model only the selected titles, types, priorities, statuses, deadlines, date and optional time budget. Project names, descriptions and journal entries stay out of planning. The planner does not save a chat or create memories. |
 | Document library | Explicitly saved base names, timestamps, extracted passages and optional embeddings live in PostgreSQL. Remove snapshots separately from file selections, conversations and memories. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
@@ -288,6 +297,7 @@ Run the workspace integration test from PowerShell to check persistence, stale e
 
 ```powershell
 Get-Content -Raw -Encoding utf8 tests/workspace_integration.py | docker compose exec -T app python -
+Get-Content -Raw -Encoding utf8 tests/project_context_integration.py | docker compose exec -T app python -
 ```
 
 With the default model available and the browser image built, run the live planner check. It uses fictional workspace items, requests a schedule and a goal breakdown, then verifies that discarding both proposals causes no workspace writes.
@@ -318,7 +328,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include recurring goal reviews, linking conversations to projects and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
+Next steps include recurring goal reviews and evaluating research coverage across larger libraries. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

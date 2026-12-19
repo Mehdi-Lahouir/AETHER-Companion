@@ -48,3 +48,9 @@ The planner is an explicit opt-in from the workspace. Its two generation endpoin
 Daily schedules must reference every selected item exactly once. The server orders the proposed actions using the same deadline and priority groups as Today. It scales over-budget durations to fit, reserving at least a minute for each item. The browser builds consecutive local time ranges and checks the edited total before saving a journal note.
 
 Goal suggestions become ordinary tasks only on explicit approval. The write transaction checks the project revision and verifies that the goal is open and belongs to that project. A repeated submission with the old revision cannot add duplicate tasks. Approved tasks remain independent of later edits to the goal.
+
+## 012 Project context in chat
+
+Each saved conversation can reference one reviewed project selection. The preview and inference paths share a resolver. A project revision covers the entire workspace record, so even an edit to an unselected task requires renewed review. Snapshot passages are immutable. Deleting a project or selected snapshot cascades to the link alone.
+
+The model receives bounded evidence in the user message with instructions to treat source text as untrusted. It has no workspace write tools. Linked turns skip memory recall and proposals. History keeps the original prompt and answer, which may quote the evidence. Unlinking stops future retrieval while leaving earlier messages available to the chat.

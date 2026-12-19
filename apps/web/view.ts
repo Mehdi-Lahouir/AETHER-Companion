@@ -27,12 +27,12 @@ export const template = `
       @for (chat of filtered; track chat) {
         <div class="row" [class.selected]="chat===current">
           <button [disabled]="locked" (click)="select(chat)" [attr.aria-current]="chat===current">
-            <ae-icon name="chat"/><span>{{chat.title || chat.messages[0]?.content || chat.draft || 'New chat'}}</span>
+            <ae-icon name="chat"/><span>@if(chat.project_title){<small>{{chat.project_title}} · </small>}{{chat.title || chat.messages[0]?.content || chat.draft || 'New chat'}}</span>
           </button>
           @if (chat.id) {
             <button title="Rename chat" class="icon remove" [disabled]="locked" (click)="target=chat;renameText=chat.title || '';edit.showModal()"><ae-icon name="pen"/></button>
           }
-          @if (chat.id || chat.messages.length || chat.draft) {
+          @if (chat.id || chat.messages.length || chat.draft || chat.project_link) {
             <button title="Delete chat" class="icon remove" [disabled]="locked" (click)="target=chat; confirm.showModal()"><ae-icon name="trash"/></button>
           }
         </div>
@@ -107,6 +107,8 @@ export const template = `
       <footer>
         @if (error || notice) { <p class="notice" role="status">{{error || notice}}</p> }
         <div class="retention">
+          <button type="button" class="project-link" title="Project context" [disabled]="locked"
+            (click)="contextPanel.open(current)">{{current.project_title || '+ Project'}}</button>
           @if (!messages.length) {
             <label><input type="checkbox" [checked]="current.temporary" (change)="current.temporary=$any($event.target).checked"> Temporary chat</label>
           }
@@ -149,6 +151,7 @@ export const template = `
   </main>
   <file-finder #finder/>
   <personal-workspace #workspace/>
+  <project-context #contextPanel (changed)="error=''"/>
   <dialog #shortcuts aria-label="File shortcuts" class="shortcuts">
     <div class="title">File shortcuts<button class="icon" title="Close shortcuts" (click)="shortcuts.close()"><ae-icon name="close"/></button></div>
     <p>Try these in the message box. A folder icon shows when the request will stay outside chat.</p>

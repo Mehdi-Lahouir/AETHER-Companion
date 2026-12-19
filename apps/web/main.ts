@@ -8,6 +8,7 @@ import {MemoryCenter} from './memory';
 import {FileFinder} from './finder';
 import {FileOrganizer} from './organizer';
 import {PersonalWorkspace} from './workspace';
+import {ProjectContext, ProjectChat} from './project-context';
 import {localRequest} from './commands';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
@@ -20,7 +21,7 @@ const markdown = new MarkdownIt({
   }
 }).disable(['image','link','autolink']);
 
-type Summary = {id:string; title:string; revision:number};
+type Summary = ProjectChat & {id:string; title:string; revision:number};
 type Chat = Partial<Summary> & {
   messages: Message[]; draft:string; mode:string; temporary:boolean;
 };
@@ -53,7 +54,7 @@ type Status = {
 @Component({
   selector: 'companion-root',
   standalone: true,
-  imports: [Icon, Wave, MemoryCenter, FileFinder, FileOrganizer, PersonalWorkspace],
+  imports: [Icon, Wave, MemoryCenter, FileFinder, FileOrganizer, PersonalWorkspace, ProjectContext],
   template
 })
 class Companion implements OnDestroy {
@@ -152,7 +153,8 @@ class Companion implements OnDestroy {
   get filtered() {
     const q = this.query.trim().toLowerCase();
     return this.chats.filter(c => !q || (c.id && this.matches.has(c.id)) ||
-      c.title?.toLowerCase().includes(q) || c.messages.some(m=>m.content.toLowerCase().includes(q)));
+      c.title?.toLowerCase().includes(q) || c.project_title?.toLowerCase().includes(q) ||
+      c.messages.some(m=>m.content.toLowerCase().includes(q)));
   }
   closeMobile() { if (this.narrow.matches) this.sidebar=false; }
   focus() { requestAnimationFrame(()=>this.input.nativeElement.focus()); }
@@ -177,7 +179,7 @@ class Companion implements OnDestroy {
   newChat() {
     if (this.locked) return;
     this.query = '';
-    const blank = this.chats.find(c=>!c.id && !c.messages.length && !c.draft);
+    const blank = this.chats.find(c=>!c.id && !c.messages.length && !c.draft && !c.project_link);
     if (!blank) this.chats.unshift(blankChat());
     this.select(blank || this.chats[0]);
     this.focus();
@@ -291,7 +293,9 @@ class Companion implements OnDestroy {
       const r = await fetch('/api/chat', {
         method:'POST', signal:this.controller.signal,
         headers:{'Content-Type':'application/json','X-Aether':'local'},
-        body: JSON.stringify({mode:chat.mode,preference:this.preference,use_memory:!chat.temporary,messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
+        body: JSON.stringify({mode:chat.mode,preference:this.preference,
+          project_link:chat.project_link || undefined,use_memory:!chat.temporary && !chat.project_link,
+          messages:this.messages.slice(-12,-1).map(({role,content})=>({role,content:content.slice(0,12000)}))})
       });
       if (!r.ok || !r.body) throw Error('Request declined. Check model and resource availability.');
       this.progress = 'Generating…';
@@ -333,6 +337,7 @@ class Companion implements OnDestroy {
               try {
                 const saved=await historyRequest<Summary>(chat.id ? '/'+chat.id+'/turns':'','POST',{
                   prompt:content,answer:reply.content,mode:chat.mode,
+                  project_link:chat.id ? undefined : chat.project_link || undefined,
                   replace:retry,revision:chat.revision ?? 0
                 });
                 Object.assign(chat,saved);

@@ -33,11 +33,12 @@ COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
 COPY --chmod=0644 apps/organizer/*.py .
 COPY --from=web /web/public public
-RUN ruff check && mypy --strict main.py history.py memory.py library.py routing.py workspace.py service.py && pytest -q
+RUN ruff check && mypy --strict main.py history.py memory.py library.py routing.py workspace.py project_context.py service.py && pytest -q
 
 FROM base
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/history.py .
+COPY --chmod=0644 apps/api/project_context.py .
 COPY --chmod=0644 apps/api/memory.py .
 COPY --chmod=0644 apps/api/library.py .
 COPY --chmod=0644 apps/api/routing.py .

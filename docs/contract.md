@@ -58,6 +58,20 @@ Day planning accepts 1–8 open items and an integer `minutes` budget of 15–48
 
 Goal planning accepts one open goal without a time budget. It returns 1–5 task titles. To commit reviewed tasks, POST `/api/v1/workspace/{project}/goals/{goal}/tasks` with the project revision and a `tasks` array. Each task contains a title and optional description, priority and due date. A single transaction checks the revision and goal, increments the project revision once and creates all tasks as `todo`. A stale revision or unavailable goal returns 409. Duplicate titles within a batch return 422.
 
+## Project context
+
+POST `/api/v1/conversations/context/preview` with a project selection and the local header. The response field `text` contains the exact JSON string used as project evidence. Send the selection as `project_link` on each `/api/chat` request and on initial conversation creation. The preview does not save or generate anything.
+
+| Selection field | Meaning |
+| --- | --- |
+| project, revision | Required workspace UUID and current project revision |
+| description | Optional boolean, defaults to false. Includes up to 600 characters |
+| items | Up to six unique work item UUIDs. Descriptions stop at 240 characters |
+| entries | Up to three unique journal UUIDs. Includes up to 400 description characters and 200 each for alternatives and choice |
+| document, part | Optional library snapshot UUID and one-based passage number, default 1. Library listings include the passage count in `parts` |
+
+The server checks project membership, revision and passage existence. Missing or changed sources return 409 on preview. Evidence over 3,200 UTF-8 bytes returns 422. Generation resolves the same references again and reports failures as stream errors before inference. A selection overrides `use_memory` and linked saves skip memory proposals.
+
 ## Local history
 
 All routes below require the same X-Aether header, including reads. The base path is `/api/v1/conversations`. Responses disable caching.
@@ -65,14 +79,15 @@ All routes below require the same X-Aether header, including reads. The base pat
 | Method and suffix | Behavior |
 | --- | --- |
 | GET base | Summaries ordered by latest update |
-| POST /search | Case-insensitive literal title and message search with a query field up to 200 characters |
+| POST /search | Case-insensitive literal chat title, project title and message search with a query field up to 200 characters |
+| PUT /{id}/context | Send the conversation revision and project_link. Use null to unlink. Returns the updated summary |
 | GET /{id} | Summary with ordered messages |
 | POST base | Create a conversation from prompt, answer, mode and revision 0 |
 | POST /{id}/turns | Append the same fields with the current revision. Set replace to true to regenerate the last matching prompt |
 | PATCH /{id} | Rename using title and revision |
 | DELETE /{id} | Delete using a JSON body containing revision |
 
-Saved summaries contain id, title, revision and updated_at. Each successful edit increments revision. Stale edits return 409, missing chats return 404 and unavailable storage returns 503. Temporary chats skip writes. The JSON export contains format, title and messages, excluding drafts and rendered HTML.
+Saved summaries contain id, title, revision, updated_at and nullable project_link and project_title. Each successful chat edit increments revision. Stale edits return 409, missing chats return 404 and unavailable storage returns 503. Temporary chats skip writes. The JSON export contains format, title and messages, excluding links, drafts and rendered HTML.
 
 ## Memory
 
