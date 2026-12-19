@@ -1,5 +1,6 @@
 import {ChangeDetectorRef, Component, ElementRef, EventEmitter, Output, ViewChild, inject} from '@angular/core';
 import {Icon} from './visuals';
+import type {MoveDraft} from './commands';
 
 interface Paths {src:string; dst:string}
 interface Plan extends Paths {ticket:string; create:boolean; undo:boolean}
@@ -21,8 +22,11 @@ interface Listing {
     strong{color:var(--accent)}
   `],
   template:`
-  <dialog #panel aria-label="Organize files" class="finder" (close)="reset()" (cancel)="busy && $event.preventDefault()">
+  <dialog #panel aria-label="Organize files" class="finder" (close)="!panel.open && reset()" (cancel)="busy && $event.preventDefault()">
     <div class="title">Organize files<button class="icon" title="Close organizer" [disabled]="busy" (click)="panel.close()"><ae-icon name="close"/></button></div>
+    @if (draft) {
+      <div class="selection"><small>Requested change · awaiting review</small>{{draft.src}} → {{draft.folder ? draft.folder+'/' : ''}}{{draft.name}}</div>
+    }
     @if (enabled===false) {
       <p>Write access is off. To try organizing without changing files, open Find files and choose Try sample files or use your current selection. Then choose Organize preview.</p>
       <button class="primary" (click)="panel.close(); browse.emit()">Open Find files</button>
@@ -48,6 +52,7 @@ interface Listing {
         <p>Only documents in the connected folder are listed. File contents stay out of chat.</p>
         @if (data.files.length) {
           <label>Document<select [disabled]="busy" (change)="choose($any($event.target).value)">
+            @if (!src) {<option value="" selected disabled>Choose a document</option>}
             @for (f of data.files; track f.name) {<option [value]="f.name" [selected]="src===f.name">{{f.name}}</option>}
           </select></label>
           <label>Destination folder (leave blank to rename here)<input maxlength="150" [disabled]="busy" [value]="folder" (input)="folder=$any($event.target).value"></label>
@@ -84,13 +89,17 @@ export class FileOrganizer {
   src='';
   folder='';
   name='';
+  draft?:MoveDraft;
 
   reset() {
+    this.draft=undefined;
     this.data=this.plan=this.enabled=undefined;
     this.message=this.code=this.src=this.folder=this.name='';
   }
 
-  open() {
+  open(draft?:MoveDraft) {
+    this.reset();
+    this.draft=draft;
     this.panel.nativeElement.showModal();
     this.run(async()=>{this.enabled=(await this.request<{enabled:boolean}>('status')).enabled;});
   }
@@ -124,12 +133,25 @@ export class FileOrganizer {
   }
 
   choose(name:string) {
+    if(name) {this.draft=undefined;this.message='';}
     this.src=this.name=name;
     this.folder=this.data?.files.find(f=>f.name===name)?.folder??'';
   }
 
   private async load() {
     this.data=await this.request<Listing>('list',{});
+    if(this.draft) {
+      const {src,folder,name}=this.draft;
+      if(!this.data.files.some(file=>file.name===src)) {
+        this.choose('');
+        this.message='No exact match for '+src+'. Check the folder and spelling or select a document manually.';
+        return;
+      }
+      this.src=src; this.folder=folder; this.name=name;
+      this.draft=undefined;
+      this.message='Check the requested paths and preview the move.';
+      return;
+    }
     this.choose(this.data.files[0]?.name??'');
   }
 

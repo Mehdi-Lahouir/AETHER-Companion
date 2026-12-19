@@ -23,6 +23,21 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 - **Choose a resource budget.** The Rust Resource Governor checks capacity before generation. One request runs at a time and one more can wait up to 90 seconds.
 - **Find a document.** Choose files in the browser, search their contents and preview an organization plan without changing the originals.
 
+### File shortcuts in chat
+
+Select the folder icon beside the thinking mode for examples. AETHER recognizes a small set of English phrases and slash commands in the message box. Look for **Outside chat** before pressing Enter. If the label is absent, the message follows the ordinary chat and memory settings. Choose **Use chat** or prefix the message with `/chat` to discuss a command instead.
+
+| Try typing | Shortcut | Result |
+| --- | --- | --- |
+| Find my documents about solar panels | `/find solar panels` | Search the current selection in this tab or open the picker |
+| Search my library for receipts | `/library receipts` | Search saved text across the library |
+| Ask my library when the contract expires | `/ask When does the contract expire?` | Answer from saved passages with citations |
+| Organize my files by year | `/organize by year` | Preview grouping without changing any files |
+| Move report.pdf to Work | `/move report.pdf to Work` | Prepare a move for review |
+| Rename draft.txt to notes.txt | `/rename draft.txt to notes.txt` | Prepare a rename for review |
+
+Recognized requests open the relevant panel and stay out of chat history. Only your submitted draft can open a tool. Model replies, document text and regenerated answers cannot issue commands. **Ask library** sends the question and matching passages to the local answer model. File changes always require separate approval.
+
 ### Find files
 
 Open **Find files → Try sample files** for a demo. You can also type `/find my solar panel notes` in the composer. This opens a search in the current tab without sending a chat message. Choose a folder or individual documents and review the selection before searching.
@@ -38,9 +53,15 @@ Try **Find files → Try sample files**, choose **Ask documents** in the search 
 
 Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear access** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
 
+### Document library
+
+Open **Find files → Document library → Add document**. Review the extracted text, optionally enable local embeddings, then choose **Save snapshot**. Search saved passages after a reload or choose **Ask library** for answers with expandable citations. Search all saved documents or select one by name.
+
+Snapshots are shared with everyone using the local app. They persist in PostgreSQL until removed, including when you use Temporary chat. The library never watches the original file. See [storage, limits and removal](docs/file-search.md#document-library).
+
 ### Organize files
 
-**Off by default.** The [optional organizer](docs/organizer.md) can rename a document or move it into a subfolder. Connect one dedicated folder in Docker and enter a local code. Review the exact paths before approving each change. Open **Recent activity** to preview an undo. Chat cannot trigger these actions.
+**Off by default.** The [optional organizer](docs/organizer.md) can rename a document or move it into a subfolder. Connect one dedicated folder in Docker and enter a local code. Review the exact paths before approving each change. Open **Recent activity** to preview an undo. The composer can prepare a request. Only the organizer can approve and apply it.
 
 ### Conversation modes
 
@@ -135,6 +156,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
+| Document library | Explicitly saved base names, timestamps, extracted passages and optional embeddings live in PostgreSQL. Remove snapshots separately from file selections, conversations and memories. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
 | Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. Ask documents sends the question and selected passages to local inference without saving them to chat or memory. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
@@ -201,7 +223,7 @@ flowchart LR
 
 The app container serves both the Angular bundle and the API. Start with the [architecture decisions](docs/architecture/decisions.md), [HTTP and streaming contract](docs/contract.md) or [milestone acceptance criteria](docs/plan.md).
 
-Run the checks from the repository root with the app running. The browser suite uses simulated status and model responses with a real PostgreSQL database at desktop and mobile widths. It creates and removes uniquely named test chats. Send a real prompt separately to verify inference.
+Run the checks from the repository root with the app running. The browser suite uses simulated status and model responses with a real PostgreSQL database at desktop and mobile widths. It creates and removes uniquely named test chats and document snapshots.
 
 ```sh
 docker compose config --quiet
@@ -209,6 +231,12 @@ docker compose build governor
 docker build --target checks --output type=cacheonly .
 docker build --target browser -t aether-companion-browser .
 docker run --rm --network "container:$(docker compose ps -q app)" aether-companion-browser
+```
+
+With both local models provisioned, run the live library check from PowerShell. It creates a disposable snapshot, indexes it, verifies a cited answer and checks that removal clears the stored passages and embeddings.
+
+```powershell
+Get-Content -Raw -Encoding utf8 tests/library_integration.py | docker compose exec -T app python -
 ```
 
 For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Companion/issues), include your OS, Docker and Compose versions, model tag, CPU or GPU mode, expected behavior and steps to reproduce. Remove personal data, prompts and credentials from logs. Keep security-sensitive details out of public issues.

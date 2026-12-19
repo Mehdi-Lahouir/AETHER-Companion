@@ -11,8 +11,10 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import library
 from history import Mode, local, router
 from memory import embed, recall
 from memory import router as memory_router
@@ -20,6 +22,7 @@ from memory import router as memory_router
 app = FastAPI()
 app.include_router(router)
 app.include_router(memory_router)
+app.include_router(library.router)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
 model = os.getenv("MODEL", "qwen3:4b")
 runtime = "http://ollama:11434/api"
@@ -267,6 +270,35 @@ async def rank_files(body: FileSearch) -> dict[str, list[float]]:
             return {"scores": [similarity(question, doc) for doc in documents]}
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             raise HTTPException(503, "Local embeddings unavailable") from None
+
+
+async def library_embeddings(inputs: list[str]) -> list[list[float]]:
+    vectors: list[list[float]] = []
+    for start in range(0, len(inputs), 8):
+        if not (await metrics()).allowed:
+            raise HTTPException(503, "Resource limit reached.")
+        if slot.locked() or waiting.locked():
+            raise HTTPException(409, "Model busy. Try again later.")
+        async with slot:
+            try:
+                vectors.extend(await embed(inputs[start:start+8]))
+            except (httpx.HTTPError, KeyError, TypeError, ValueError):
+                raise HTTPException(503, "Embeddings unavailable. Try without semantic search.") from None
+    return vectors
+
+
+@app.post("/api/v1/library", dependencies=[Depends(local)])
+async def save_snapshot(body: library.Snapshot) -> dict[str, str]:
+    chunks = body.split()
+    vectors = await library_embeddings(chunks) if body.semantic else []
+    key = await run_in_threadpool(library.save, body, chunks, vectors)
+    return {"id": str(key)}
+
+
+@app.post("/api/v1/library/search", dependencies=[Depends(local)])
+async def library_search(body: library.Search) -> list[dict[str, object]]:
+    vector = (await library_embeddings([body.query]))[0] if body.semantic else None
+    return await run_in_threadpool(library.search, body, vector)
 
 
 class DocumentQuestion(BaseModel):

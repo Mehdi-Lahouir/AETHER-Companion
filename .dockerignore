@@ -18,8 +18,12 @@
 **/file-search-samples
 **/knowledge-samples
 **/knowledge-index
+**/library-samples
+**/library-backups
 **/organizer-sandbox
 **/organizer-journal
 **/*.sqlite*
 **/test-results
 **/playwright-report
+**/blob-report
+**/*.har

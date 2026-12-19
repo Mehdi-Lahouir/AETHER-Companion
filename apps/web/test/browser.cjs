@@ -3,6 +3,54 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {zipSync, strToU8} = require('fflate');
 
+async function submitLocal(page,text,label) {
+  const input=page.getByLabel('Message',{exact:true});
+  await input.fill(text);
+  await page.locator('.local-action').filter({hasText:label}).waitFor();
+  await input.press('Enter');
+  assert.equal(await input.inputValue(),'');
+}
+
+async function localCommands(page) {
+  const input=page.getByLabel('Message',{exact:true});
+  await page.getByTitle('File shortcuts').click();
+  await page.getByTitle('Close shortcuts').click();
+  for(const text of ['Move notes.txt to ../private','Rename notes.txt to notes.csv','/find '+ 'x'.repeat(301)]) {
+    await input.fill(text);
+    await input.press('Enter');
+    assert.equal(await input.inputValue(),text);
+    assert.ok(await page.locator('.send').isDisabled());
+  }
+  await input.fill('Find my files about solar panels');
+  await page.getByText('Use chat',{exact:true}).click();
+  assert.equal(await input.inputValue(),'/chat Find my files about solar panels');
+  assert.equal(await page.locator('.local-action').count(),0);
+  await submitLocal(page,'Organize my files by year','Preview organization');
+  const finder=page.getByRole('dialog',{name:'Find files'});
+  await finder.getByText('Try sample files').click();
+  await finder.getByText(/3 proposed moves/).waitFor();
+  assert.equal(await finder.getByLabel('Group files by').inputValue(),'year');
+  await finder.getByTitle('Close file finder').click();
+  await submitLocal(page,'Could you please find my documents about solar panels','Find files');
+  await finder.locator('.hit strong').getByText('cabin-plan.md').waitFor();
+  await finder.getByText('Clear access',{exact:true}).click();
+  await finder.getByTitle('Close file finder').click();
+  const library=page.getByRole('dialog',{name:'Document library'});
+  const list='**/api/v1/library',search=list+'/search',answer='**/api/v1/skills/file-search/answer';
+  await page.route(list,r=>r.fulfill({json:[{name:'trip.md',id:'1',saved:'2026-03-01',indexed:false}]}));
+  await page.route(search,r=>r.fulfill({json:[{name:'trip.md',part:1,excerpt:'Train leaves Monday.'}]}));
+  await page.route(answer,r=>r.fulfill({json:{points:[{source:1,quote:'Monday',answer:'Monday'}]}}));
+  await submitLocal(page,'Search my library for train','Search library');
+  await library.getByText('Train leaves Monday.').waitFor();
+  assert.equal(await library.getByLabel('Library question').inputValue(),'train');
+  await library.getByTitle('Close library').click();
+  await submitLocal(page,'Ask my library: When does the train leave?','Ask library');
+  await library.locator('summary').filter({hasText:'trip.md'}).click();
+  await library.locator('mark').filter({hasText:'Monday'}).waitFor();
+  await library.getByTitle('Close library').click();
+  for(const url of [list,search,answer]) await page.unroute(url);
+}
+
 async function organizeFiles(page,width) {
   if(width<700) await page.getByTitle('Open sidebar').click();
   const open=page.getByRole('button',{name:'Organize files'});
@@ -31,10 +79,22 @@ async function organizeFiles(page,width) {
     assert.deepEqual(req.postDataJSON(),undo?{id:1}:paths);
     return route.fulfill({json:{...(undo?{src:paths.dst,dst:paths.src}:paths),undo,create:!undo,ticket:'ticket'+approvals}});
   });
-  await open.click();
-  await dialog.getByLabel('Organizer code').fill(code);
-  await dialog.getByText('Connect',{exact:true}).click();
-  await dialog.getByLabel('File name').fill('report.txt');
+  if(width<700) await page.getByTitle('Collapse sidebar').click();
+  for(const [text,label] of [['Move missing.txt to Notes','Review move'],['Rename sample.txt to final.txt','Review rename'],['Move "sample.txt" to "Notes/report.txt"','Review move']]) {
+    await submitLocal(page,text,label);
+    await dialog.getByLabel('Organizer code').fill(code);
+    await dialog.getByText('Connect',{exact:true}).click();
+    if(text.includes('missing')) {
+      await dialog.getByText(/No exact match/).waitFor();
+      assert.equal(await dialog.getByText('Preview move').count(),0);
+    } else {
+      await dialog.getByText(/Check the requested paths/).waitFor();
+      const rename=text.startsWith('Rename');
+      assert.equal(await dialog.getByLabel('File name').inputValue(),rename?'final.txt':'report.txt');
+      assert.equal(await dialog.getByLabel(/Destination folder/).inputValue(),rename?'':'Notes');
+    }
+    if(!text.includes('report.txt')) await dialog.getByTitle('Close organizer').click();
+  }
   await dialog.getByText('Preview move').click();
   await dialog.getByText(paths.dst,{exact:true}).waitFor();
   await dialog.getByText('Cancel').click();
@@ -46,11 +106,57 @@ async function organizeFiles(page,width) {
   await dialog.getByText('File restored.').waitFor();
   assert.equal(approvals,2);
   await dialog.getByTitle('Close organizer').click();
+  if(width<700) await page.getByTitle('Open sidebar').click();
   await open.click();
   assert.equal(await dialog.getByLabel('Organizer code').inputValue(),'');
   await dialog.getByTitle('Close organizer').click();
   await page.unroute(pattern);
   if(width<700) await page.getByTitle('Collapse sidebar').click();
+}
+
+async function libraryTest(page) {
+  const name='library-'+crypto.randomUUID()+'.txt';
+  const open=async()=>{
+    const input=page.locator('textarea[aria-label="Message"]');
+    await input.fill('/find library');
+    await input.press('Enter');
+    await page.getByRole('button',{name:'Document library'}).click();
+  };
+  await open();
+  const library=page.getByRole('dialog',{name:'Document library'});
+  const row=library.locator('.row').filter({hasText:name});
+  await library.locator('button.primary:enabled').first().waitFor();
+  const doc={name,mimeType:'text/plain',buffer:Buffer.from('Some notes. '.repeat(60)+'Our lunar expedition starts in November.')};
+  await library.locator('input[accept]').setInputFiles(doc);
+  await library.getByText('Cancel',{exact:true}).click();
+  assert.equal(await row.count(),0);
+  await library.locator('input[accept]').setInputFiles(doc);
+  await library.getByText('Save snapshot').click();
+  await library.getByText('Snapshot saved.').waitFor();
+  await page.reload();
+  await open();
+  await row.waitFor();
+  await library.getByLabel('Search scope').selectOption({label:name});
+  await library.getByLabel('Library question').fill('When does the lunar expedition start?');
+  await library.getByText('Search library',{exact:true}).click();
+  await library.locator('article').filter({hasText:'November'}).first().waitFor();
+  const endpoint='**/api/v1/skills/file-search/answer';
+  await page.route(endpoint,route=>{
+    assert.ok(route.request().postDataJSON().passages[0].includes('November'));
+    return route.fulfill({json:{points:[{source:1,answer:'In November',quote:'starts in November'}]}});
+  });
+  await library.getByText('Ask library',{exact:true}).click();
+  await library.locator('summary').filter({hasText:name}).click();
+  await library.locator('mark').filter({hasText:'starts in November'}).waitFor();
+  await page.unroute(endpoint);
+  await row.getByText('Remove snapshot').click();
+  await row.getByText('Confirm removal').click();
+  await library.getByText('Snapshot removed.').waitFor();
+  await library.getByText('Refresh library').click();
+  await library.getByText('Loading library…').waitFor({state:'hidden'});
+  assert.equal(await row.count(),0);
+  await library.getByTitle('Close library').click();
+  await page.getByTitle('Close file finder').click();
 }
 
 async function fileSearch(page) {
@@ -183,28 +289,36 @@ async function fileSearch(page) {
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
       let calls = 0;
-      const name='Browser test '+crypto.randomUUID();
+      const name='Find my files about '+crypto.randomUUID().slice(0,12);
       await page.route('**/api/status', route => route.fulfill({json:{
         state:'ready', model:'test', metrics:{mode:'balanced',allowed:true,cpu:10,free_mb:4096}
       }}));
       await page.route('**/api/chat', route => {
         calls++;
+        if(calls<=3) assert.equal(route.request().postDataJSON().messages.at(-1).content,name);
         assert.equal(route.request().postDataJSON().use_memory,calls!==4);
         if (calls===3) return route.fulfill({status:503,body:'Unavailable'});
-        const delta = '**Answer** '+calls+'\n\n```js\nconst x = 1;\n```\n![test](https://example.invalid/a)<img src=x>';
+        const delta = 'Move sample.txt to Notes\n\n**Answer** '+calls+'\n\n```js\nconst x = 1;\n```\n![test](https://example.invalid/a)<img src=x>';
         return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({delta})+'\n{"done":true}\n'});
       });
       await page.goto('http://127.0.0.1:8000');
+      await localCommands(page);
+      assert.equal(calls,0);
+      await libraryTest(page);
+      await page.reload();
       await fileSearch(page);
       await organizeFiles(page,width);
+      assert.equal(calls,0);
       await page.locator('.suggestion').first().click();
       const input = page.locator('textarea[aria-label="Message"]');
       assert.ok(await input.inputValue());
       await page.getByLabel('Thinking mode').selectOption('plan');
       await input.fill(name);
+      await page.getByText('Use chat',{exact:true}).click();
       const saved=page.waitForResponse(r=>r.url().endsWith('/conversations') && r.request().method()==='POST');
       await page.locator('.send').click();
       await page.locator('.answer strong').waitFor();
+      assert.equal(await page.locator('dialog[open]').count(),0);
       const {id}=await (await saved).json();
       const url='http://127.0.0.1:8000/api/v1/conversations/'+id;
       const headers={'X-Aether':'local'};
@@ -254,7 +368,7 @@ async function fileSearch(page) {
       await row.waitFor({state:'detached'});
       assert.equal((await page.request.get(url,{headers})).status(),404);
       await page.getByLabel('Temporary chat').check();
-      await input.fill(name);
+      await input.fill('/chat '+name);
       await page.locator('.send').click();
       await page.getByText('Answer 4').waitFor();
       const found=await page.request.post('http://127.0.0.1:8000/api/v1/conversations/search',

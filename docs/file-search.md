@@ -17,11 +17,21 @@ Choose **Ask documents** from the search menu, enter a question and select **Ask
 
 The browser splits readable text into 600-character passages with 120 characters of overlap. It scores words in the question against each passage and its path. It reserves space for up to four different documents in a shortlist of 12 passages, then sorts by relevance. **Compare by meaning first** optionally sends the question and up to 12 file names and excerpts to local BGE-M3. If embeddings are unavailable the finder continues with word matches.
 
-Only this mode sends a question and up to four matching passages to the local chat model. The answer request omits file paths. Text in the passages can itself contain identifying information. The API has no document tools in this workflow and does not add questions or answers to conversations, saved memory or a persistent index. Stop discards results in the browser. Local inference may continue until it finishes or times out.
+Both **Ask documents** and **Ask library** send a question and up to four matching passages to the local chat model. The answer request omits file paths. Text in the passages can itself contain identifying information. The API has no document tools in this workflow and does not add questions or answers to conversations, saved memory or a persistent index. Stop in the finder discards results in the browser. Local inference may continue until it finishes or times out.
 
 Both the API and the browser check that a quote occurs in its cited passage. A real quote can still be irrelevant or misinterpreted. Treat generated answers and instructions in documents as untrusted. If no answer appears, narrow the selection or use specific words from the source.
 
-## Coverage
+## Document library
+
+Open **Find files → Document library**. This library is separate from the temporary finder selection. **Add document** opens a single-file picker. Review the extracted text in the browser. **Cancel** discards the preview. **Save snapshot** sends the base name and displayed text to the local API. A short document may be stored in full. Original file bytes, full paths and ongoing access to the source file are unnecessary.
+
+The shared PostgreSQL volume holds up to 100 snapshots. Each has a unique name ignoring case, save time, overlapping passages and optional 1024-dimensional embeddings. The 8 MiB file limit, 32,000-character extraction limit and 15-page PDF limit apply. Choose **Create local embeddings** before saving for semantic retrieval. The governor checks each batch. If indexing fails, the transaction does not save a partial document. You can retry without embeddings.
+
+**Search library** returns up to four passages, using PostgreSQL English word stemming and optional local semantic similarity. **Compare by meaning** embeds the query and compares it with vectors created using the current encoder tag. Text matches remain available for other documents. Choose a single document in the scope menu to narrow the results. **Ask library** submits the retrieved passages to the same citation checks as **Ask documents**.
+
+Snapshots are static. To update one, remove the old snapshot and add the current file again. **Remove snapshot → Confirm removal** deletes the document and its passages and vectors together. It leaves the original alone. Reload other open tabs to clear stale results. Backups and copies can persist. The library has no application-level encryption or per-user separation. Temporary chat and Clear access leave saved snapshots intact.
+
+## Temporary finder coverage
 
 The finder selects up to 100 supported files in browser order. It reads up to 8 MiB per file and 32 MiB per search. Oversize or unreadable files remain searchable by name. Text extraction covers the first 32,000 characters, up to 15 PDF pages, the main DOCX body and UTF-8 text. Image-only scans need OCR, which is not included. Date filters use modification time. Reselect files after changes on disk.
 

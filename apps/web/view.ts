@@ -109,6 +109,12 @@ export const template = `
           <span>{{current.temporary ? 'Cleared on reload' : syncing ? 'Syncing locally…' : 'Saves completed chats locally'}}</span>
         </div>
         <div class="box">
+          @if (request; as action) {
+            <div class="local-action" role="status">
+              <ae-icon name="folder"/><span>{{action.label}} · Outside chat</span>
+              <button type="button" (click)="current.draft='/chat '+current.draft;focus()">Use chat</button>
+            </div>
+          }
           <textarea #input rows="2" maxlength="4000" placeholder="Message AETHER…" aria-label="Message"
             [value]="current.draft" (input)="current.draft=input.value"
             (keydown.enter)="enter($event)"></textarea>
@@ -117,11 +123,12 @@ export const template = `
               @for (mode of modes; track mode) { <option [value]="mode" [selected]="mode===current.mode">{{mode}}</option> }
             </select>
             @if (status?.loaded; as m) { <small>{{m.vram_mb ? (m.vram_mb>=m.size_mb?'GPU':'CPU + GPU'):'CPU'}}</small> }
+            <button type="button" class="icon" title="File shortcuts" (click)="shortcuts.showModal()"><ae-icon name="folder"/></button>
             <span class="hint">Shift + Enter for a new line</span>
             @if (running && !syncing) {
               <button class="send" title="Stop generation" (click)="controller.abort()"><ae-icon name="stop"/></button>
             } @else {
-              <button class="send" [title]="finding?'Find files':'Send message'" [disabled]="locked || (!!notice && !finding) || !current.draft.trim()" (click)="send()"><ae-icon [name]="finding?'folder':'send'"/></button>
+              <button class="send" [title]="request?.label || 'Send message'" [disabled]="!canSend" (click)="send()"><ae-icon [name]="request?'folder':'send'"/></button>
             }
           </div>
         </div>
@@ -137,6 +144,19 @@ export const template = `
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
   <file-finder #finder/>
+  <dialog #shortcuts aria-label="File shortcuts" class="shortcuts">
+    <div class="title">File shortcuts<button class="icon" title="Close shortcuts" (click)="shortcuts.close()"><ae-icon name="close"/></button></div>
+    <p>Try these in the message box. A folder icon shows when the request will stay outside chat.</p>
+    <ul>
+      <li>Find my files about solar panels</li>
+      <li>Search my library for invoices</li>
+      <li>Ask my library when the contract expires</li>
+      <li>Organize my files by year</li>
+      <li>Move report.pdf to Work</li>
+      <li>Rename draft.txt to notes.txt</li>
+    </ul>
+    <small>Moves and renames require a connected organizer, a preview and approval. Use /chat to send a phrase as a regular message.</small>
+  </dialog>
   <file-organizer #organizer (browse)="finder.open()"/>
   <dialog #system>
     <div class="title">System status<button class="icon" title="Close" (click)="system.close()"><ae-icon name="close"/></button></div>

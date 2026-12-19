@@ -1,0 +1,58 @@
+// Only a submitted composer draft can become a local request. No model output is parsed.
+export type MoveDraft = {src:string;folder:string;name:string};
+type Request =
+  | {kind:'find';label:string;query:string}
+  | {kind:'library';label:string;query:string;ask:boolean}
+  | {kind:'preview';label:string;group:'year'|'format'}
+  | {kind:'organizer';label:string;draft?:MoveDraft}
+  | {kind:'invalid';label:string};
+
+function unquote(value:string) {
+  const clean=value.trim();
+  return clean.startsWith('"') && clean.endsWith('"') ? clean.slice(1,-1) : clean;
+}
+const documentName=/^[\p{L}\p{N}_(][\p{L}\p{N}_ .'()-]{0,148}\.(?:pdf|txt|docx|md|csv)$/iu;
+const directoryName=/^[\p{L}\p{N}_(][\p{L}\p{N}_ .'()-]{0,149}$/u;
+
+function draftMove(verb:string,args:string):Request {
+  const invalid:Request={kind:'invalid',label:'Use move notes.txt to Notes or rename notes.txt to ideas.txt'};
+  const parts=args.match(/^("[^"]+"|.+?\.(?:pdf|txt|docx|md|csv))\s+(?:to|into|as)\s+(.+)$/i);
+  if(!parts) return invalid;
+  const src=unquote(parts[1]);
+  const target=unquote(parts[2].replace(/\.$/,''));
+  if(!documentName.test(src) || src.length>150 || !target) return invalid;
+  const rename=verb.toLowerCase()==='rename';
+  const hasName=documentName.test(target);
+  const slash=target.indexOf('/');
+  const folder=rename?'':slash>=0?target.slice(0,slash):target;
+  const name=rename?target:slash>=0?target.slice(slash+1):src;
+  if((!rename && hasName) || slash===0 || (!rename && (!directoryName.test(folder) || /[. ]$/.test(folder))) ||
+     !documentName.test(name) || name.length>150 || !src.toLowerCase().endsWith(name.slice(name.lastIndexOf('.')).toLowerCase())) {
+    return invalid;
+  }
+  return {kind:'organizer',label:rename?'Review rename':'Review move',draft:{src,folder,name}};
+}
+
+export function localRequest(input:string):Request|undefined {
+  const value=input.trim().replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  const move=value.match(/^\/?(move|rename)(?:\s+([\s\S]*))?$/i);
+  if(move && (value.startsWith('/') || /\.(?:pdf|txt|docx|md|csv)\b/i.test(value))) {
+    return draftMove(move[1],(move[2]||'').replace(/\?$/,''));
+  }
+  if(/^(?:\/organize|organize (?:my |the )?(?:files|documents))[.?]?$/i.test(value)) {
+    return {kind:'organizer',label:'Open organizer'};
+  }
+  const plan=value.match(/^(?:\/organize|organize (?:my |the )?(?:files|documents)) by (year|type|format)[.?]?$/i);
+  if(plan) return {kind:'preview',label:'Preview organization',group:plan[1].toLowerCase()==='year'?'year':'format'};
+  if(/^\/organize\s/i.test(value)) return {kind:'invalid',label:'Use /organize by year or /organize by type'};
+
+  const finder=value.match(/^(?:\/find|(?:find|search) (?:me )?(?:my |the |a )?(?:files?|documents?)(?: (?:about|for|containing))?)(?:\s+([\s\S]*))?$/i);
+  const library=value.match(/^(\/(?:ask|library)|(?:ask|search) (?:my |the )?(?:document )?library)(?:\s*:\s*|\s+|$)([\s\S]*)$/i);
+  if(!finder && !library) return;
+  let query=(finder?finder[1]||'':library![2]).trim();
+  if(library && /^search /i.test(library[1])) query=query.replace(/^for\s+/i,'');
+  if(query.length>300 || /[\r\n]/.test(query)) return {kind:'invalid',label:'Use one line of up to 300 characters'};
+  if(finder) return {kind:'find',label:'Find files',query};
+  const ask=/^\/?ask/i.test(library![1]);
+  return {kind:'library',label:!query?'Open document library':ask?'Ask library':'Search library',query,ask};
+}

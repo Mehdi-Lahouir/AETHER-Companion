@@ -1,28 +1,31 @@
 import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
 import {DocumentFile, Match, Proposal, eligible, maxBytes, maxFiles, organize, rank, readDocument, rerank} from './documents';
 import {Icon} from './visuals';
+import {DocumentLibrary} from './library';
 import {Evidence, askDocuments, passages} from './documents';
 
 @Component({
   selector:'file-finder',
   standalone:true,
-  imports:[Icon],
+  imports:[Icon,DocumentLibrary],
   template:`
-    <dialog #panel aria-label="Find files" class="finder" (close)="cancel()">
+    <dialog #panel aria-label="Find files" class="finder" (close)="!panel.open && cancel()">
       <div class="title">Find files<button class="icon" title="Close file finder" (click)="panel.close()"><ae-icon name="close"/></button></div>
       <p>Search a folder or individual documents. AETHER can only read your selection and cannot modify it.</p>
+      @if (pendingGroup) { <p>Choose files to preview grouping by {{pendingGroup}}. No files will move.</p> }
       <input #folder hidden type="file" webkitdirectory multiple (change)="choose(folder)">
       <input #files hidden type="file" multiple accept=".md,.txt,.csv,.pdf,.docx" (change)="choose(files)">
       <div class="actions">
         <button class="primary pick-folder" [disabled]="busy" (click)="folder.click()"><ae-icon name="folder"/>Choose folder</button>
         <button [disabled]="busy" (click)="files.click()">Choose files</button>
+        <button [disabled]="busy" (click)="library.open()">Document library</button>
         @if (docs.length) { <button (click)="clear()">Clear access</button> }
         @else { <button (click)="demo()">Try sample files</button> }
       </div>
       <div class="selection">
         @if (docs.length) {
           <strong>{{sample?'Sample documents':root}} · {{docs.length}} selected</strong>
-          <small>Read only · Clear access or reload to forget the selection.</small>
+          <small>Read only · Clear access or reload to forget the selection. Saved library snapshots are separate.</small>
           <details>
             <summary>Review selection</summary>
             @for (doc of docs; track doc) {
@@ -105,9 +108,12 @@ import {Evidence, askDocuments, passages} from './documents';
         </div>
       }
       }
-    </dialog>`
+    </dialog>
+    <document-library #library/>`
 })
 export class FileFinder {
+  @ViewChild(DocumentLibrary) library!:DocumentLibrary;
+  pendingGroup?:'year'|'format';
   @ViewChild('panel') panel!: ElementRef<HTMLDialogElement>;
   @ViewChild('field') field!: ElementRef<HTMLInputElement>;
   change=inject(ChangeDetectorRef);
@@ -146,6 +152,23 @@ export class FileFinder {
     setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }
   get busy() { return !!this.controller; }
+  find(query:string) {
+    this.method='text';
+    this.type=this.age='';
+    this.open(query);
+    if(this.docs.length && query) void this.search();
+  }
+  previewGroup(group:'year'|'format') {
+    this.open('');
+    if(!this.docs.length) {this.pendingGroup=group;return;}
+    this.applyGroup(group);
+  }
+  private applyGroup(group?:'year'|'format') {
+    if(!group || !this.docs.length) return;
+    this.group=group;
+    this.preview=true;
+    this.plan();
+  }
   open(query?:string) {
     if(query!==undefined) { this.preview=false; if(this.asking) this.method='text'; this.reset(); this.query=query.slice(0,300); }
     this.panel.nativeElement.showModal();
@@ -153,6 +176,7 @@ export class FileFinder {
   }
   reset() { this.hits=[]; this.evidence=[]; this.copied=undefined; this.status=''; }
   cancel() {
+    this.pendingGroup=undefined;
     this.controller?.abort();
     this.controller=undefined;
     this.reset();
@@ -172,6 +196,7 @@ export class FileFinder {
   }
   choose(input:HTMLInputElement) {
     if (!input.files?.length) return;
+    const group=this.pendingGroup;
     const query=this.sample?'':this.query;
     this.clear(); this.query=query;
     for(const file of input.files) {
@@ -182,8 +207,10 @@ export class FileFinder {
     this.skipped=input.files.length-this.docs.length;
     this.root=input.files[0].webkitRelativePath.split('/')[0] || 'Selected documents';
     input.value='';
+    this.applyGroup(group);
   }
   demo() {
+    const group=this.pendingGroup;
     this.clear();
     this.sample=true;
     this.preview=false;
@@ -193,7 +220,8 @@ export class FileFinder {
       new File(['Tomatoes and basil need regular watering.'],'garden.txt'),
       new File(['route,days\nCoastal trail,3'],'weekend.csv')
     ].map(file=>eligible(file)!);
-    void this.search();
+    if(group) this.applyGroup(group);
+    else void this.search();
   }
   size(doc:DocumentFile) { return Math.ceil(doc.file.size/1024)+' KiB'; }
   date(doc:DocumentFile) { return new Date(doc.file.lastModified).toLocaleDateString(); }

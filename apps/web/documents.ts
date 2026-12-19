@@ -162,7 +162,8 @@ export async function rerank(matches:Match[],query:string,signal:AbortSignal) {
 }
 
 type Passage = Match & {part:number};
-export type Evidence = {answer:string; quote:string; passage:Passage};
+export type Source = {doc:{path:string};part:number;excerpt:string;score:number};
+export type Evidence = {answer:string; quote:string; passage:Source};
 
 // Keep provenance in the tab. Overlap allows answers that cross a chunk boundary.
 export function passages(docs:DocumentFile[],question:string):Passage[] {
@@ -194,7 +195,7 @@ export function passages(docs:DocumentFile[],question:string):Passage[] {
   return [...best.slice(0,4),...remaining].slice(0,12).sort((a,b)=>b.score-a.score);
 }
 
-export async function askDocuments(chunks:Passage[],question:string,signal:AbortSignal):Promise<Evidence[]> {
+export async function askDocuments(chunks:Source[],question:string,signal:AbortSignal):Promise<Evidence[]> {
   const selected=chunks.filter(c=>c.score>0).slice(0,4);
   if(!selected.length) return [];
   const response=await fetch('/api/v1/skills/file-search/answer',{

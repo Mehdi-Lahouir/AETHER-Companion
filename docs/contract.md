@@ -8,6 +8,12 @@ POST `/api/v1/skills/file-search/rank` requires `X-Aether: local`. Supply a nonb
 
 POST `/api/v1/skills/file-search/answer` requires `X-Aether: local`. Supply a nonblank `question` up to 300 characters and `passages` containing one to four nonblank strings of at most 600 characters each. Unknown fields are rejected. The response contains up to four `points`. Each has a plain text `answer`, a one-based `source` index into the submitted passages and a verbatim `quote`. An empty list means no point survived evidence checks. Expect 409 for model contention, 503 for resource pressure or inference failure and 422 for invalid inputs.
 
+## Document library
+
+The library requires `X-Aether: local` and uses no-store responses. GET `/api/v1/library` lists snapshot IDs, names, timestamps and current embedding availability. POST to the same path accepts `name`, `content` (up to 32,000 characters) and optional boolean `semantic`. It returns an ID after committing the snapshot. Duplicate names or a full library return 409.
+
+POST `/api/v1/library/search` accepts `query` (up to 300 characters), optional `document` UUID and optional boolean `semantic`. Results contain up to four records with `id`, `name`, `part` and `excerpt`. DELETE `/api/v1/library/{id}` removes one snapshot and its dependent passages. A missing snapshot returns 404.
+
 ## Chat and health
 
 GET /api/health returns API liveness. GET /api/status reports the configured model tag, state (ready, missing or offline), busy flag and Governor metrics (cpu percent, free_mb in MiB, min_mb, max_cpu and allowed). Ready means installed. Loading occurs on demand. A monitoring failure returns 503.

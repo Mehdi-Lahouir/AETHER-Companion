@@ -7,6 +7,7 @@ import {Icon, Wave} from './visuals';
 import {MemoryCenter} from './memory';
 import {FileFinder} from './finder';
 import {FileOrganizer} from './organizer';
+import {localRequest} from './commands';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js/lib/common';
@@ -53,7 +54,13 @@ type Status = {
 })
 class Companion implements OnDestroy {
   @ViewChild(FileFinder) finder!: FileFinder;
-  get finding() { return /^\/find(?:\s|$)/i.test(this.current.draft.trimStart()); }
+  @ViewChild(FileOrganizer) organizer!: FileOrganizer;
+  get request() { return localRequest(this.current.draft); }
+  get canSend() {
+    if(this.locked || !this.current.draft.trim()) return false;
+    const request=this.request;
+    return request ? request.kind!=='invalid' : !this.notice && !/^\/chat$/i.test(this.current.draft.trim());
+  }
   @ViewChild(MemoryCenter) memory!: MemoryCenter;
   ngAfterViewInit() { void this.memory.count(); }
   clearRecall() {
@@ -240,12 +247,22 @@ class Companion implements OnDestroy {
 
   async send(retry=false) {
     const thread = this.thread.nativeElement;
-    const content = retry ? this.messages.at(-2)!.content : this.current.draft.trim();
-    if (!retry && this.finding && !this.locked) {
-      this.finder.open(content.slice(5).trim());
+    if(!retry && !this.canSend) return;
+    const command=retry?undefined:this.request;
+    if(command) {
+      this.error='';
+      switch(command.kind) {
+        case 'find': this.finder.find(command.query); break;
+        case 'library': this.finder.library.open(command.query,command.ask); break;
+        case 'preview': this.finder.previewGroup(command.group); break;
+        case 'organizer': this.organizer.open(command.draft); break;
+        case 'invalid': return;
+      }
       this.current.draft='';
       return;
     }
+    const draft=this.current.draft;
+    const content = retry ? this.messages.at(-2)!.content : draft.trim().replace(/^\/chat\s+/i,'');
     if (!content || this.locked || this.notice) return;
     this.error = '';
     this.running = true;
@@ -333,7 +350,7 @@ class Companion implements OnDestroy {
       this.error = this.controller.signal.aborted ? 'Stopped' : String(e);
       if (retry || !reply.content || !this.current.temporary) {
         this.messages.splice(-2,2,...previous);
-        if (!retry && !this.current.draft) this.current.draft = content;
+        if (!retry && !this.current.draft) this.current.draft = draft;
       }
     } finally {
       this.running = false;

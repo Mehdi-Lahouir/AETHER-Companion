@@ -25,6 +25,8 @@ docker compose exec -T organizer cat /tmp/approval
 
 ## Review a change
 
+You can prepare a change from the message box. For example, enter `Move "July report.pdf" to Work`, `Move report.pdf to Work/final.pdf` or `Rename report.pdf to summary.pdf`. Look for **Outside chat** before submitting. Use `/organize` to open the organizer directly. The browser matches the source name exactly after you connect. If no match exists, it leaves the source unselected. You can choose a file manually. A chat message cannot approve a change.
+
 Select a document. Keep the suggested folder, enter another single folder name or clear the folder to rename in place. Keep the original file extension. Select **Preview move**, check the paths and any folder creation, then choose **Approve move** or **Cancel**. Each approval uses a single-use ticket valid for two minutes. Cancelling leaves the file untouched and discards the browser's ticket.
 
 The list shows up to 100 eligible files from the first 2,000 entries. Hidden names, some sensitive keywords, unsupported characters, links and reserved names are excluded. These filters cannot identify all private documents. No bulk execution, content analysis, deletion or overwriting is offered.

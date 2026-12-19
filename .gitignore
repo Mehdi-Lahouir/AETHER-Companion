@@ -31,6 +31,8 @@ aether-file-plan-*.json
 /file-search-samples/
 knowledge-samples/
 knowledge-index/
+library-samples/
+library-backups/
 organizer-sandbox/
 organizer-journal/
 
@@ -49,6 +51,8 @@ coverage/
 htmlcov/
 target/
 playwright-report/
+blob-report/
+*.har
 test-results/
 *.log
 .DS_Store
