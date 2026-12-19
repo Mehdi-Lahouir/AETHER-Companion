@@ -1,0 +1,36 @@
+services:
+  app:
+    environment:
+      ORGANIZER_ENABLED: "1"
+    networks: [organizing]
+  organizer:
+    build:
+      context: .
+      target: organizer
+    networks: [organizing]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 192m
+    cpus: 0.5
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=1m
+    volumes:
+      - type: bind
+        source: ${ORGANIZER_FOLDER:?Set ORGANIZER_FOLDER to one existing document folder}
+        target: /files
+        bind:
+          create_host_path: false
+      - organizer-history:/journal
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health',timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      start_interval: 2s
+volumes:
+  organizer-history:
+networks:
+  organizing:
+    internal: true

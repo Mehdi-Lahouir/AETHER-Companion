@@ -29,6 +29,8 @@ aether-memories-*.json
 aether-file-plan-*.json
 /local-documents/
 /file-search-samples/
+organizer-sandbox/
+organizer-journal/
 
 # Local tooling, dependency caches and test artifacts
 node_modules/

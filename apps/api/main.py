@@ -7,7 +7,7 @@ from typing import Annotated, Literal, Protocol
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from sqlalchemy.exc import SQLAlchemyError
@@ -267,6 +267,30 @@ async def rank_files(body: FileSearch) -> dict[str, list[float]]:
             return {"scores": [similarity(question, doc) for doc in documents]}
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             raise HTTPException(503, "Local embeddings unavailable") from None
+
+
+@app.get("/api/v1/organizer/status", dependencies=[Depends(local)])
+def organizer_status() -> dict[str, bool]:
+    return {"enabled": os.getenv("ORGANIZER_ENABLED") == "1"}
+
+
+@app.post("/api/v1/organizer/{action}", dependencies=[Depends(local)])
+async def organizer_action(
+    action: Literal["list", "preview", "undo-preview", "approve"],
+    body: dict[str, object], x_approval: str = Header(default="", max_length=32),
+) -> Response:
+    if not organizer_status()["enabled"]:
+        raise HTTPException(403, "Organizer disconnected.")
+    if len(x_approval) != 32 or any(c not in "0123456789abcdef" for c in x_approval):
+        raise HTTPException(403, "Enter the current organizer code.")
+    try:
+        async with httpx.AsyncClient(timeout=10, trust_env=False) as client:
+            result = await client.post(f"http://organizer:8010/{action}", json=body,
+                                       headers={"X-Approval": x_approval})
+    except httpx.HTTPError:
+        raise HTTPException(503, "Organizer unreachable. Check history before retrying.") from None
+    return Response(result.content, status_code=result.status_code, media_type="application/json",
+                    headers={"Cache-Control": "no-store"})
 
 
 app.mount("/", StaticFiles(directory="public", html=True))

@@ -22,3 +22,5 @@ Search uses accent-insensitive term matches against relative paths and extracted
 The preview uses the entire selection, independent of search filters. It proposes relative paths under the chosen folder, or a common destination for individually selected files. Matching destination names are compared without case differences. Files outside the selection cannot be checked, and a proposed destination may already exist. Review all suggestions manually.
 
 The optional JSON download contains a format identifier, grouping and an array of proposed source and destination paths with conflict flags. It contains no document excerpts. The application cannot import or execute the plan.
+
+To move or rename one document, see [Organize files](organizer.md). That service requires a separate Docker mount. Selecting files here never grants write access.

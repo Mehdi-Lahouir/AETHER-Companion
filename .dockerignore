@@ -16,5 +16,8 @@
 **/aether-file-plan-*.json
 **/local-documents
 **/file-search-samples
+**/organizer-sandbox
+**/organizer-journal
+**/*.sqlite*
 **/test-results
 **/playwright-report

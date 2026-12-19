@@ -35,6 +35,10 @@ Open **Find files → Try sample files** for a demo. You can also type `/find my
 
 Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear access** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
 
+### Organize files
+
+**Off by default.** The [optional organizer](docs/organizer.md) can rename a document or move it into a subfolder. Connect one dedicated folder in Docker and enter a local code. Review the exact paths before approving each change. Open **Recent activity** to preview an undo. Chat cannot trigger these actions.
+
 ### Conversation modes
 
 Use the selector beside the send button to change how AETHER answers the next message.
@@ -129,7 +133,7 @@ The first GPU request can take a couple of minutes while CUDA compiles kernels. 
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |
 | Memories | PostgreSQL holds suggestions, approved notes, edit history and local vectors. Memory exports contain personal text. Keep them private. |
 | Model weights and CUDA cache | Project-specific Docker volumes survive a normal shutdown. |
-| Personal files | The runtime mounts no personal folders. The browser reads only selected documents. Semantic search sends bounded excerpts and file names to the local API. Searches are separate from chat history and memory. |
+| Personal files | The default stack mounts no personal folders. Semantic search sends bounded excerpts and file names to the local API. The optional organizer has write access to one mounted folder and stores relative paths and file metadata in a separate Docker volume. |
 | Network traffic | Setup downloads dependencies and model weights. Normal chat uses local inference. Fonts and scripts are bundled locally. There is no application telemetry. |
 
 **History is shared by everyone who can use this local app.** PostgreSQL listens on a private Unix socket with no TCP port. Its database lives in the `history` Docker volume without application-level encryption. Anyone with sufficient Docker access can read it. Use the export button in a conversation to download a plain JSON copy. Deleting a conversation removes its database rows, but copies already open in other tabs and exported files can remain. Avoid `docker compose down -v` unless you intend to erase project volumes, including history and models.
@@ -208,7 +212,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Upcoming work includes answers with document citations and approved, reversible file operations. File discovery is read-only and requires a browser selection.
+Upcoming work includes answers with document citations. File discovery remains read-only. The optional organizer currently handles one document at a time.
 
 ## Licensing
 

@@ -21,12 +21,19 @@ WORKDIR /app
 COPY apps/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+FROM base AS organizer
+RUN mkdir /journal && chown 65534:65534 /journal
+COPY --chmod=0644 apps/organizer/service.py .
+USER 65534:65534
+CMD ["python", "-B", "service.py"]
+
 FROM base AS checks
 RUN pip install ruff mypy pytest
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
+COPY --chmod=0644 apps/organizer/*.py .
 COPY --from=web /web/public public
-RUN ruff check && mypy --strict main.py history.py memory.py && pytest -q
+RUN ruff check && mypy --strict main.py history.py memory.py service.py && pytest -q
 
 FROM base
 COPY apps/api/migrations migrations

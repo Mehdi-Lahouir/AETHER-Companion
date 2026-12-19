@@ -6,6 +6,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import {Icon, Wave} from './visuals';
 import {MemoryCenter} from './memory';
 import {FileFinder} from './finder';
+import {FileOrganizer} from './organizer';
 import {template} from './view';
 import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js/lib/common';
@@ -47,7 +48,7 @@ type Status = {
 @Component({
   selector: 'companion-root',
   standalone: true,
-  imports: [Icon, Wave, MemoryCenter, FileFinder],
+  imports: [Icon, Wave, MemoryCenter, FileFinder, FileOrganizer],
   template
 })
 class Companion implements OnDestroy {

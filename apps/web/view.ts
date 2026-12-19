@@ -17,6 +17,7 @@ export const template = `
     <button class="memory-link" (click)="finder.open()"><ae-icon name="folder"/>Find files
       @if (finder.docs.length) { <small>{{finder.docs.length}}</small> }
     </button>
+    <button class="memory-link" (click)="organizer.open()"><ae-icon name="folder"/>Organize files</button>
     <label class="search"><ae-icon name="search"/><input type="search" placeholder="Search chats" aria-label="Search chats"
       maxlength="200" [value]="query" (input)="search($any($event.target).value)"></label>
     <h2>Conversations</h2>
@@ -136,6 +137,7 @@ export const template = `
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
   <file-finder #finder/>
+  <file-organizer #organizer (browse)="finder.open()"/>
   <dialog #system>
     <div class="title">System status<button class="icon" title="Close" (click)="system.close()"><ae-icon name="close"/></button></div>
     @if (status; as s) {
