@@ -21,6 +21,8 @@ Both **Ask documents** and **Ask library** send a question and up to four matchi
 
 Both the API and the browser check that a quote occurs in its cited passage. A real quote can still be irrelevant or misinterpreted. Treat generated answers and instructions in documents as untrusted. If no answer appears, narrow the selection or use specific words from the source.
 
+When a generated answer contains a numeric value missing from its verified quote, the API replaces that answer with **Source excerpt** and the original quote. This conservative comparison checks digit sequences including decimal punctuation, signs and percentages. It can flag equivalent formats. It cannot catch every mistake, including swapped labels, changed units and numbers written in words.
+
 Before asking the chat model, the API skips entire passages containing recognizable English or French instructions to ignore rules or prompts. The remaining citations keep their original locations. This heuristic can exclude legitimate text and miss disguised instructions. It also applies to library answers and research. It does not filter the earlier embedding step.
 
 ## Document library
@@ -29,7 +31,9 @@ Open **Find files → Document library**. This library is separate from the temp
 
 The shared PostgreSQL volume holds up to 100 snapshots. Each has a unique name ignoring case, save time, overlapping passages and optional 1024-dimensional embeddings. The 8 MiB file limit, 32,000-character extraction limit and 15-page PDF limit apply. Choose **Create local embeddings** before saving for semantic retrieval. The governor checks each batch. If indexing fails, the transaction does not save a partial document. You can retry without embeddings.
 
-**Search library** returns up to four passages, using PostgreSQL English word stemming and optional local semantic similarity. **Compare by meaning** embeds the query and compares it with vectors created using the current encoder tag. Text matches remain available for other documents. Choose a single document in the scope menu to narrow the results. **Ask library** submits the retrieved passages to the same citation checks as **Ask documents**.
+**Search library** returns up to four passages. It ignores common French and English filler words and accents, applies English stemming and recognizes a limited set of equivalents such as *delivery / livraison*. Matching several distinct terms counts more than repeating one. Text in a passage carries more weight than the same words in its filename. The best passage from each matching snapshot gets priority over further passages from the same document. Choose a single snapshot to focus on its details.
+
+**Compare by meaning** embeds the query and compares it with vectors created using the current encoder tag. Text matches remain available for other documents. **Ask library** submits the retrieved passages to the same citation checks as **Ask documents**. See the [library evaluation](library-evaluation.md) for examples and limitations.
 
 Snapshots are static. To update one, remove the old snapshot and add the current file again. **Remove snapshot → Confirm removal** deletes the document and its passages and vectors together. It leaves the original alone. Reload other open tabs to clear stale results. Backups and copies can persist. The library has no application-level encryption or per-user separation. Temporary chat and Clear access leave saved snapshots intact.
 

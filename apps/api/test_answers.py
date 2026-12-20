@@ -20,6 +20,17 @@ def test_limits():
         assert client.post(url, headers=headers, json=question | extra).status_code == 422
 
 
+def test_numeric_mismatch_shows_only_original_quote():
+    quote = "Elm delivery costs 125 euros."
+    for answer in ["1.25 euros", "25 euros", "-125 euros", "125%", "125 euros plus 2 euros"]:
+        point = main.CitedPoint(answer=answer, source=1, quote=quote).verified(3)
+        assert point.answer == f"Source excerpt — “{quote}”"
+        assert point.source == 3 and point.quote == quote
+    for answer in ["Price is 125 euros.", "Elm delivery"]:
+        assert main.CitedPoint(answer=answer, source=1, quote=quote).verified(1).answer == answer
+    assert main.CitedPoint(answer="1,25 €", source=1, quote="Prix 1,25 €").verified(1).answer == "1,25 €"
+
+
 def test_resource_gate(monkeypatch):
     infer = AsyncMock()
     monkeypatch.setattr(main, "document_inference", infer)

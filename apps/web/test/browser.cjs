@@ -528,7 +528,8 @@ async function libraryTest(page) {
   const library=page.getByRole('dialog',{name:'Document library'});
   const row=library.locator('.row').filter({hasText:name});
   await library.locator('button.primary:enabled').first().waitFor();
-  const doc={name,mimeType:'text/plain',buffer:Buffer.from('Some notes. '.repeat(60)+'Our lunar expedition starts in November.')};
+  const doc={name,mimeType:'text/plain',buffer:Buffer.from('Some notes. '.repeat(60)+
+    'Our lunar expedition starts in November. La facture du vélo est de 86 euros.')};
   await library.locator('input[accept]').setInputFiles(doc);
   await library.getByText('Cancel',{exact:true}).click();
   assert.equal(await row.count(),0);
@@ -539,6 +540,9 @@ async function libraryTest(page) {
   await open();
   await row.waitFor();
   await library.getByLabel('Search scope').selectOption({label:name});
+  await library.getByLabel('Library question').fill('bike invoice');
+  await library.getByText('Search library',{exact:true}).click();
+  await library.locator('article').filter({hasText:'86 euros'}).first().waitFor();
   await library.getByLabel('Library question').fill('When does the lunar expedition start?');
   await library.getByText('Search library',{exact:true}).click();
   await library.locator('article').filter({hasText:'November'}).first().waitFor();

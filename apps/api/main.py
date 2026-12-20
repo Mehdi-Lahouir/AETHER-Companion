@@ -2,6 +2,7 @@ import asyncio
 import json
 import math
 import os
+import re
 from collections.abc import AsyncGenerator, AsyncIterator
 from datetime import date
 from typing import Annotated, Literal, Protocol
@@ -391,6 +392,15 @@ class CitedPoint(BaseModel):
     source: int = Field(ge=1, le=4)
     quote: str = Field(min_length=1, max_length=300)
 
+    def verified(self, original_source: int) -> "CitedPoint":
+        # A verbatim quote can still accompany a wrong price, date or quantity.
+        # Prefer the source wording to guessing at locale-specific conversions.
+        numbers = r"[+\-−]?\d+(?:[.,]\d+)*%?"
+        answer = self.answer
+        if not set(re.findall(numbers, answer)).issubset(re.findall(numbers, self.quote)):
+            answer = f"Source excerpt — “{self.quote}”"
+        return self.model_copy(update={"source": original_source, "answer": answer})
+
 
 class DocumentAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -607,7 +617,7 @@ async def answer_documents(body: DocumentQuestion) -> DocumentAnswer:
             raise HTTPException(503, "Local document answer unavailable") from None
     # Source numbers are request-local. Never trust model-generated paths or quotations.
     return DocumentAnswer(points=[
-        point.model_copy(update={"source": allowed[point.source - 1] + 1}) for point in answer.points
+        point.verified(allowed[point.source - 1] + 1) for point in answer.points
         if point.source <= len(allowed) and point.quote in filtered.passages[point.source - 1]
     ])
 

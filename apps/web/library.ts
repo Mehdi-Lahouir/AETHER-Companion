@@ -59,7 +59,7 @@ type Result={name:string;part:number;excerpt:string};
               <button type="button" [disabled]="busy || !query.trim()" (click)="plan()">Plan research</button>
             </div>
             <small>Ask sends up to four saved passages to the local chat model. Questions and answers stay out of chat history.</small>
-            <small>Plan research uses the question alone to suggest up to three text searches for review.</small>
+            <small>Search favors different documents. Choose one snapshot to see more of its passages. Plan research uses the question alone to suggest up to three text searches for review.</small>
           </form>
           @if (searches.length && !finished) {
             <div class="selection">

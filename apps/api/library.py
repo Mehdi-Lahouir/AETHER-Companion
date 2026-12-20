@@ -1,5 +1,6 @@
 """Library snapshots never confer access to the original file."""
 import json
+import re
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,7 +9,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from history import DB, engine, local
-from memory import encoder
+from memory import encoder, fold
 
 router = APIRouter(prefix="/api/v1/library", dependencies=[Depends(local)])
 
@@ -80,26 +81,78 @@ def save(body: Snapshot, chunks: list[str], vectors: list[list[float]]) -> UUID:
         raise HTTPException(503, "Library unavailable.") from None
 
 
+# PostgreSQL handles English stop words and stemming. Remove French filler before
+# expansion so common articles cannot turn an unrelated question into a match.
+FILLER = {
+    "le", "la", "les", "l", "des", "du", "de", "d", "un", "une", "et", "ou", "au", "aux",
+    "pour", "par", "avec", "dans", "sur", "en", "est", "sont", "quel", "quelle", "quels",
+    "quelles", "quand", "comment", "pourquoi", "que", "qui", "qu", "ce", "cette", "mon",
+    "ma", "mes", "je", "tu", "il", "elle", "on", "nous", "vous", "ils", "elles", "a", "t",
+    "y", "combien", "compare", "comparer",
+}
+EQUIVALENTS = [
+    group.split() for group in (
+        "invoice invoices bill facture factures", "lease bail", "warranty garantie",
+        "ticket billet", "passport passeport", "bike bicycle velo", "repair reparation",
+        "payslip paie", "receipt recu", "contract contrat", "insurance assurance",
+        "rent loyer", "quote devis", "delivery livraison", "price prix", "cost cout",
+    )
+]
+ALIASES = {word: group for group in EQUIVALENTS for word in group}
+
+
+def search_terms(query: str) -> list[dict[str, str]]:
+    grouped: dict[str, list[str]] = {}
+    for word in dict.fromkeys(re.findall(r"[^\W_]+", fold(query))):
+        if word not in FILLER:
+            key = ALIASES[word][0] if word in ALIASES else word
+            grouped.setdefault(key, []).append(word)
+    return [{"exact": " ".join(words), "related": " ".join(ALIASES.get(key, []))}
+            for key, words in grouped.items()]
+
+
 def search(body: Search, vector: list[float] | None) -> list[dict[str, object]]:
     try:
         with engine.connect() as conn:
             rows = conn.execute(text("""
-                WITH terms AS (
-                    SELECT string_agg(quote_literal(term), ' | ')::tsquery AS query
-                    FROM unnest(tsvector_to_array(to_tsvector('english', :query))) AS term
-                ), ranked AS (
+                WITH terms AS MATERIALIZED (
+                    SELECT DISTINCT tsvector_to_array(to_tsvector('english', exact)) AS direct,
+                           tsvector_to_array(to_tsvector('english', related)) AS synonyms
+                    FROM jsonb_to_recordset(CAST(:terms AS jsonb)) AS q(exact text, related text)
+                ), documents AS MATERIALIZED (
+                    SELECT id,name,encoder,
+                        tsvector_to_array(to_tsvector('english', regexp_replace(
+                            regexp_replace(normalize(lower(name), NFD), '[\u0300-\u036f]', '', 'g'),
+                            '[^[:alnum:]]+', ' ', 'g'))) AS filename
+                    FROM library_documents
+                    WHERE CAST(:key AS uuid) IS NULL OR id=:key
+                ), passages AS MATERIALIZED (
                     SELECT d.id,d.name,p.part,p.excerpt,
-                        ts_rank_cd(to_tsvector('english', d.name || ' ' || p.excerpt),
-                            (SELECT query FROM terms)) AS relevance,
+                        tsvector_to_array(to_tsvector('english',
+                            regexp_replace(normalize(lower(p.excerpt), NFD), '[\u0300-\u036f]', '', 'g'))) AS words,
+                        d.filename,
                         CASE WHEN d.encoder=:encoder AND p.embedding IS NOT NULL
                             THEN 1-(p.embedding <=> CAST(:vector AS vector)) END AS similarity
-                    FROM library_documents d JOIN library_passages p ON p.document=d.id
-                    WHERE CAST(:key AS uuid) IS NULL OR d.id=:key
+                    FROM documents d JOIN library_passages p ON p.document=d.id
+                ), scored AS (
+                    SELECT id,name,part,excerpt,similarity,
+                        (SELECT COALESCE(sum(CASE
+                            WHEN words && direct THEN 1.0
+                            WHEN words && synonyms THEN 0.8
+                            WHEN filename && direct THEN 0.4
+                            WHEN filename && synonyms THEN 0.3
+                            ELSE 0 END), 0) FROM terms) AS relevance
+                    FROM passages
+                ), ranked AS (
+                    SELECT *, relevance + COALESCE(similarity,0) AS score
+                    FROM scored WHERE relevance>0 OR similarity>=0.46
+                ), candidates AS (
+                    SELECT *, row_number() OVER (PARTITION BY id ORDER BY score DESC,part) AS position
+                    FROM ranked
                 )
-                SELECT id,name,part,excerpt FROM ranked
-                WHERE relevance>0 OR similarity>=0.46
-                ORDER BY COALESCE(relevance,0)+COALESCE(similarity,0) DESC, id,part LIMIT 4
-            """), {"query": body.query, "encoder": encoder, "key": body.document,
+                SELECT id,name,part,excerpt FROM candidates
+                ORDER BY (position=1) DESC, score DESC, id,part LIMIT 4
+            """), {"terms": json.dumps(search_terms(body.query)), "encoder": encoder, "key": body.document,
                    "vector": json.dumps(vector) if vector else None})
             return [dict(row) for row in rows.mappings()]
     except SQLAlchemyError:

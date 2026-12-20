@@ -12,6 +12,14 @@ headers = {"X-Aether": "local"}
 sample = {"name": "ideas.txt", "content": "one idea"}
 
 
+def test_search_terms():
+    terms = library.search_terms("Quel est le coût du vélo ? Bike vélo")
+    assert [term["exact"] for term in terms] == ["cout", "velo bike"]
+    assert "bicycle" in terms[1]["related"]
+    assert library.search_terms("D’où est-ce qu’on est ?") == []
+    assert library.search_terms("RÉSUMÉ 2026") == library.search_terms("re\u0301sume\u0301_2026")
+
+
 def test_library_guard_and_validation():
     assert client.post(url, json=sample).status_code == 422
     assert client.get(url, headers={"X-Aether": "remote"}).status_code == 403
