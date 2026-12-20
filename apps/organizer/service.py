@@ -27,8 +27,8 @@ FOLDERS = {"pdf": "PDFs", "txt": "Notes", "md": "Notes", "csv": "Spreadsheets", 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
-def setup() -> None:
-    with closing(sqlite3.connect(DB)) as db:
+def initialize_journal(path: Path) -> None:
+    with closing(sqlite3.connect(path)) as db:
         db.execute("""CREATE TABLE IF NOT EXISTS actions (
             id INTEGER PRIMARY KEY, created TEXT DEFAULT CURRENT_TIMESTAMP,
             root TEXT NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL,
@@ -37,6 +37,10 @@ def setup() -> None:
         if "batch" not in {row[1] for row in db.execute("PRAGMA table_info(actions)")}:
             db.execute("ALTER TABLE actions ADD COLUMN batch TEXT")
         db.commit()
+
+
+def setup() -> None:
+    initialize_journal(DB)
     with open(os.open("/tmp/approval", os.O_CREAT | os.O_TRUNC | os.O_WRONLY, 0o600), "w") as f:
         print(CODE, file=f)
 

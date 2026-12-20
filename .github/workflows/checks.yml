@@ -10,6 +10,15 @@ jobs:
       - run: docker compose config --quiet
       - run: docker compose build governor
       - run: docker build --target checks .
+      - name: Test encrypted recovery and import rollback in isolated volumes
+        run: |
+          for rollback in 0 1; do
+            project="aether-restore-test-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-$rollback"
+            files=(-p "$project" -f compose.yaml -f compose.backup.yaml -f tests/compose.backup-check.yaml)
+            docker compose "${files[@]}" up -d --wait --build db source
+            docker compose "${files[@]}" run --build --rm -T -e TEST_ROLLBACK="$rollback" --entrypoint python recover -B - < tests/backup_integration.py
+            docker compose "${files[@]}" --profile maintenance down -v
+          done
       - run: docker build --target organizer -t aether-organizer-check .
       - run: docker run --rm -i --network none --read-only --cap-drop ALL --tmpfs /files:uid=65534,gid=65534 --tmpfs /journal:uid=65534,gid=65534 --tmpfs /tmp:uid=65534,gid=65534 aether-organizer-check python -B - < tests/organizer_batch_live.py
       - run: docker compose up -d --wait --build db

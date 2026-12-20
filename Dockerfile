@@ -25,6 +25,16 @@ WORKDIR /app
 COPY apps/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+FROM base AS backup-deps
+RUN pip install --no-cache-dir cryptography==46.0.5
+
+FROM backup-deps AS backup
+RUN mkdir /journal /backups && chown 65534:65534 /journal /backups
+COPY apps/api/migrations migrations
+COPY --chmod=0644 apps/api/history.py apps/api/project_context.py apps/organizer/service.py apps/backup/archive.py ./
+USER 65534:65534
+ENTRYPOINT ["python", "-B", "archive.py"]
+
 FROM base AS organizer
 RUN mkdir /journal && chown 65534:65534 /journal
 COPY --chmod=0644 apps/organizer/service.py .
@@ -36,6 +46,7 @@ RUN pip install ruff mypy pytest
 COPY apps/api/migrations migrations
 COPY --chmod=0644 apps/api/*.py .
 COPY --chmod=0644 apps/organizer/*.py .
+COPY --chmod=0644 apps/backup/*.py .
 COPY --from=review-test /web/public public
 RUN ruff check && mypy --strict main.py history.py memory.py library.py routing.py workspace.py project_context.py service.py && pytest -q
 

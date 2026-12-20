@@ -76,3 +76,9 @@ The organizer accepts a selection of 2–20 top-level documents and preserves th
 Each filesystem move has a separate journal entry. SQLite cannot commit an entire series of filesystem changes atomically. A failure stops the sequence and leaves completed actions available for explicit undo. A new nullable batch column preserves existing history. Group undo reads completed originals in reverse order and requires a fresh preview and approval.
 
 Docker Desktop on Windows can reject the no-replace rename flag. For unsupported-operation errors only, the worker can create a destination hard link exclusively, verify both identities and link counts, and unlink the original name. An ambiguous result after linking leaves a pending entry. No replacing rename or automatic replay is used.
+
+## 016 Encrypted recovery
+
+The [maintenance overlay](../backup.md) runs only on demand, with no network, document mount or model access. The archive uses a version prefix, random salt and nonce, a scrypt-derived key and AES-GCM authentication. Only encrypted bytes are written to the backup directory. Creation refuses to replace an existing filename.
+
+The tool reads an allowlist of PostgreSQL tables in a repeatable-read transaction and reads SQLite actions separately. Recovery accepts only a fresh project with an empty database and journal volume. It uses bundled migrations and fixed COPY and INSERT statements. The archive contains no executable SQL. The journal and PostgreSQL cannot commit atomically together. Failed recovery targets stay isolated and must never be promoted.

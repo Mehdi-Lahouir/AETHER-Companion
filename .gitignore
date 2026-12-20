@@ -9,6 +9,8 @@ private/
 *.p12
 /secrets/
 /backups/
+*.aetherbak
+*.aetherbak.partial
 /exports/
 /models/
 .ollama/

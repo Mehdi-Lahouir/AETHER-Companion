@@ -226,6 +226,19 @@ For subsequent commands to use the same GPU configuration, add the appropriate l
 
 The first GPU request can take a couple of minutes while CUDA compiles kernels. A named volume preserves the compilation cache across container recreation. To return to CPU mode, remove the GPU setting and run `docker compose up -d --wait`.
 
+## Encrypted backups
+
+Back up saved conversations, memories and versions, document snapshots, embeddings, projects, chat links and the optional organizer journal. The Docker maintenance tool runs without network access. It prompts for a passphrase in your terminal and writes an encrypted file under `backups/`.
+
+With the default project running, finish any edits and pause file operations. Choose a new filename for each backup.
+
+```sh
+docker compose -f compose.yaml -f compose.backup.yaml run --build --rm backup create personal-01.aetherbak
+docker compose -f compose.yaml -f compose.backup.yaml run --rm backup verify personal-01.aetherbak
+```
+
+Keep the passphrase separately. Version 1 accepts up to 64 MiB of serialized data. Original files, browser settings, model downloads and environment configuration need separate handling. Restore uses fresh Docker volumes under a separate project name. Follow the [recovery guide](docs/backup.md) before switching installations.
+
 ## Privacy
 
 | Data | Where it goes |
@@ -347,7 +360,7 @@ For a reproducible [issue report](https://github.com/Mehdi-Lahouir/AETHER-Compan
 
 ## Roadmap
 
-Next steps include backup and restore, evaluating research coverage across larger libraries and expanding review scheduling options. File discovery remains read-only. The optional organizer requires a separate folder connection and approval.
+Next steps include larger backup support, evaluating research coverage across larger libraries and expanding review scheduling options. File discovery remains read-only. The optional organizer requires a separate folder connection and approval.
 
 ## Licensing
 

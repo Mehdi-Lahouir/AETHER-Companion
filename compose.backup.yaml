@@ -1,0 +1,30 @@
+x-maintenance: &maintenance
+  build:
+    context: .
+    target: backup
+  profiles: [maintenance]
+  network_mode: none
+  user: "65534:65534"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 768m
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=16m
+services:
+  backup:
+    <<: *maintenance
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - organizer-history:/journal:ro
+      - ./backups:/backups
+  recover:
+    <<: *maintenance
+    environment:
+      RECOVERY_PROJECT: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - socket:/var/run/postgresql:ro
+      - organizer-history:/journal
+      - ./backups:/backups:ro
+volumes:
+  organizer-history:

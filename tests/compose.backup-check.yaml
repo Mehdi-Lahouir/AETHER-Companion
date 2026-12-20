@@ -1,0 +1,19 @@
+# Add only to a disposable recovery project. No host files or organizer mounts.
+services:
+  source:
+    extends:
+      file: compose.yaml
+      service: db
+    volumes: !override
+      - sample-history:/var/lib/postgresql/data
+      - sample-socket:/var/run/postgresql
+  recover:
+    volumes: !override
+      - socket:/var/run/postgresql:ro
+      - sample-socket:/source:ro
+      - organizer-history:/journal
+    tmpfs:
+      - /backups:uid=65534,gid=65534,size=16m
+volumes:
+  sample-history:
+  sample-socket:
