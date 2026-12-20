@@ -88,3 +88,9 @@ The tool reads an allowlist of PostgreSQL tables in a repeatable-read transactio
 The app and organizer share a request policy that limits incoming bytes and omits submitted values from validation errors. The ASGI layer forwards response events individually so streaming and cancellation remain available. Host and origin checks narrow browser access. Programs on the same machine can still call the API. See [trust boundaries](../../SECURITY.md).
 
 The page policy allows Angular runtime compilation and injected styles while restricting external connections, frames and assets. Moving to ahead-of-time compilation would allow tightening those exceptions. The organizer clears an idle browser connection independently of the shorter server ticket lifetime.
+
+## 018 Bilingual memory rules
+
+Recognition and recall can match French accents and apostrophe variants. Duplicate checks preserve accents in ordinary notes and map only a limited set of answer-style aliases across languages. The original source, wording, approval status and retention remain authoritative. Balanced capture keeps the existing five English phrases. Existing opposing approved styles are excluded from recall until the user resolves them. No migration edits earlier memories.
+
+The [synthetic regression suite](../memory-evaluation.md) uses isolated tables. CI enforces deterministic checks. Optional model-based measurements report results separately and never raise the number of notes passed into chat.

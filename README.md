@@ -165,7 +165,7 @@ Open **Memory** in the sidebar. Add a note yourself or try “I prefer short ans
 
 All three policies can recall approved notes. **Temporary chat** skips both recall and capture. Changing policy leaves existing memories intact. Review, edit, pin, set an expiry, export or remove notes in the panel. Deleting a source chat removes its linked memories. Removing a memory does not rewrite previous conversations.
 
-Capture uses a short list of phrases, including “I prefer”, “Je préfère” and “My project goal is”. Conflict detection covers answer length and layout. Confidence describes the capture rule, not factual accuracy. See [memory behavior and limits](docs/memory.md).
+Try “Je préfère les réponses courtes”, “J’ai terminé le rapport” or “My workflow is to review drafts”. French suggestions always require approval. AETHER recognizes a short list of equivalent English and French answer styles and flags conflicting length or layout preferences. Repetition never approves a pending note. See [memory behavior and limits](docs/memory.md).
 
 ## Quick start
 

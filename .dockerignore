@@ -38,6 +38,8 @@
 **/planner-exports
 **/project-context-samples
 **/project-context-exports
+**/memory-evaluations
+**/memory-samples
 **/organizer-sandbox
 **/organizer-batch-samples
 **/organizer-batch-exports

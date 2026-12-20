@@ -19,7 +19,7 @@ type Overview = {policy:string; encoder:string; items:Memory[]};
     </button>
     <dialog #panel aria-label="Memory" class="memory-panel" (close)="reset()">
       <div class="title">Memory<button class="icon" title="Close memory" (click)="panel.close()"><ae-icon name="close"/></button></div>
-      <p>Approved notes can inform future chats. Temporary chats skip memory entirely.</p>
+      <p>Approved notes can inform future chats. Temporary and project-linked chats skip memory.</p>
       @if (error) { <div role="alert">{{error}}</div> }
       <fieldset [disabled]="busy">
         <label class="policy">Capture policy
@@ -62,7 +62,7 @@ type Overview = {policy:string; encoder:string; items:Memory[]};
             <div class="note-text">{{m.content}}</div>
             <small>{{m.source ? 'From chat · '+m.source : 'Added by you'}} · {{(m.confidence*100).toFixed(0)}}% capture confidence</small>
             @if (m.expires_at) {<small>Expires {{m.expires_at.slice(0,10)}} UTC</small>}
-            @if (m.conflict) {<div role="alert">Conflicts with a saved preference. Edit or remove one before approval.</div>}
+            @if (m.conflict) {<div role="alert">{{m.approved?'Conflicting saved styles are withheld from chat. Edit or remove one.':'Conflicts with a saved preference. Edit or remove one before approval.'}}</div>}
             @if (m.versions.length) {
               <details><summary>Previous versions</summary>
                 @for (v of m.versions; track v.revision) {<div>{{v.content}}</div>}
@@ -82,7 +82,7 @@ type Overview = {policy:string; encoder:string; items:Memory[]};
         } @empty {
           <p>{{busy ? 'Loading…' : 'No memories yet. Add one or try “I prefer short answers” in a saved chat.'}}</p>
         }
-        <small>Deleting a source chat removes its notes. Pins take priority in recall. Embeddings use {{data.encoder}} on demand.</small>
+        <small>Try “I prefer short answers” or “Je préfère les réponses courtes”. Equivalent styles share one note. Deleting its source chat removes it. Embeddings use {{data.encoder}} on demand.</small>
       </fieldset>
     </dialog>`
 })
@@ -94,7 +94,7 @@ export class MemoryCenter {
   descriptions:Record<string,string>={
     strict:'Review every detected preference or project note before use.',
     manual:'Only add notes here. Existing approved notes are still used.',
-    balanced:'Auto-save recognized answer styles only. Review other suggestions.'
+    balanced:'Only five exact English answer styles can be saved automatically. French suggestions always require review.'
   };
   data:Overview={items:[],policy:'strict',encoder:'local'};
   pending=0;

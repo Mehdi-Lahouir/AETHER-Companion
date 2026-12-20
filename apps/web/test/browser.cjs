@@ -820,6 +820,17 @@ async function fileSearch(page) {
       await note.getByText('Confirm removal').click();
       await note.waitFor({state:'detached'});
       await panel.getByTitle('Close memory').click();
+      const savedStyle={id:'a',category:'semantic',approved:true,confidence:1,content:'I prefer short answers',
+        conflict:true,versions:[]};
+      await page.route('**/api/v1/memories',route=>route.fulfill({json:{policy:'balanced',encoder:'test',
+        items:[savedStyle,{...savedStyle,id:'b',content:'Je préfère les réponses détaillées'},
+          {...savedStyle,id:'c',approved:false,content:'I prefer brief answers'}]}}));
+      await page.getByRole('button',{name:/^Memory/}).click();
+      await panel.getByText(/French suggestions always require review/).waitFor();
+      await panel.getByText('Je préfère les réponses détaillées',{exact:true}).waitFor();
+      assert.equal(await panel.getByText(/Conflicting saved styles are withheld/).count(),2);
+      assert.ok(await panel.getByRole('button',{name:'Approve',exact:true}).isDisabled());
+      await panel.getByTitle('Close memory').click();
       assert.deepEqual(errors,[]);
       console.log(width,'passed');
       await page.close();
