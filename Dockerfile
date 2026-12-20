@@ -12,6 +12,8 @@ RUN npx tsc --strict --experimentalDecorators --noEmit --target es2022 --moduleR
 FROM web AS review-test
 COPY apps/web/test/review.cjs .
 RUN npx esbuild review.ts --platform=node --format=cjs --outfile=review.js && node review.cjs
+COPY apps/web/test/documents.cjs .
+RUN npx esbuild documents.ts --platform=node --format=cjs --outfile=documents.js && node documents.cjs
 
 FROM node:22-alpine AS browser
 WORKDIR /tests

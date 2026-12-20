@@ -116,30 +116,75 @@ export async function readDocument(doc:DocumentFile,signal:AbortSignal) {
 
 const stopWords=new Set(('a an the are was is for and or with to me my that this of about on i in find show '+
   'looking document documents file files containing please where search can you which from '+
-  'un une le la les dans des du de sur mon ma mes pour je cherche trouve moi qui que avec').split(' '));
+  'un une le la les dans des du de sur mon ma mes pour je cherche trouve moi qui que avec '+
+  'what how when why does did who do many much has have were will quel quelle quand comment est sont '+
+  'ou ce qu l d en au aux et combien quelles quels pouvez vous').split(' '));
 function fold(text:string) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
 }
+const aliases=new Map<string,string>();
+for(const group of [
+  'invoice invoices bill facture factures','lease bail','warranty garantie','ticket billet',
+  'passport passeport','bike bicycle velo','repair reparation','payslip paie',
+  'receipt recu','contract contrat','insurance assurance','rent loyer','quote devis'
+]) {
+  const [key,...other]=group.split(' ');
+  for(const word of other) aliases.set(word,key);
+}
 function keywords(query:string) {
-  return [...new Set(fold(query).match(/[\p{L}\p{N}]+/gu) || [])].filter(w=>!stopWords.has(w));
+  const terms=new Map<string,Set<string>>();
+  for(const word of fold(query).match(/[\p{L}\p{N}]+/gu) || []) {
+    if(stopWords.has(word)) continue;
+    const key=aliases.get(word) ?? word;
+    if(!terms.has(key)) terms.set(key,new Set());
+    terms.get(key)!.add(word);
+  }
+  return terms;
+}
+
+// Use original offsets for previews, even when accents disappear during matching.
+function matches(source:string,terms:ReturnType<typeof keywords>,path=false) {
+  const weights=new Map<string,number>();
+  const recent=new Map<string,number>();
+  let first=0, best=0;
+  for(const token of source.matchAll(/[\p{L}\p{N}\p{M}]+/gu)) {
+    const word=fold(token[0]);
+    const key=aliases.get(word) ?? word;
+    const variants=terms.get(key);
+    if(!variants) continue;
+    const weight=variants.has(word) ? 1 : .8;
+    weights.set(key,Math.max(weight,weights.get(key) ?? 0));
+    if(path) continue;
+    const pos=token.index!;
+    recent.delete(key);
+    recent.set(key,pos);
+    for(const [term,offset] of recent) {
+      if(pos-offset<=220) break;
+      recent.delete(term);
+    }
+    if(recent.size>best) {
+      best=recent.size;
+      first=recent.values().next().value!;
+    }
+  }
+  // Keep partial filename searches useful without matching short fragments in prose.
+  if(path) {
+    const name=fold(source);
+    for(const [key,variants] of terms) {
+      if(!weights.has(key) && [...variants].some(w=>w.length>=4 && /^\p{L}+$/u.test(w) && name.includes(w)))
+        weights.set(key,.5);
+    }
+  }
+  const score=[...weights.values()].reduce((sum,w)=>sum+w,0);
+  return {score,first};
 }
 export function rank(docs:DocumentFile[],query:string,includeText:boolean):Match[] {
   const terms=keywords(query);
   return docs.map(doc=>{
     const source=includeText ? doc.text || '' : '';
-    const name=fold(doc.path);
-    const text=fold(source);
-    let first=-1;
-    let score=0;
-    for(const word of terms) {
-      if(name.includes(word)) score+=3;
-      const position=text.indexOf(word);
-      if(position>=0) {
-        score+=2;
-        if(first<0) first=position;
-      }
-    }
-    const start=Math.max(0,first-100);
+    const body=matches(source,terms);
+    const score=3*matches(doc.path,terms,true).score+2*body.score;
+    const start=Math.max(0,body.first-64);
     return {doc,score,excerpt:(start?'…':'')+source.slice(start,start+720)};
   }).sort((a,b)=>b.score-a.score || b.doc.file.lastModified-a.doc.file.lastModified);
 }
@@ -167,18 +212,16 @@ export type Evidence = {answer:string; quote:string; passage:Source};
 
 // Keep provenance in the tab. Overlap allows answers that cross a chunk boundary.
 export function passages(docs:DocumentFile[],question:string):Passage[] {
-  const filler=new Set('what how when why does did who do many much has have were will quel quelle quand comment est sont'.split(' '));
-  const terms=keywords(question).filter(word=>!filler.has(word));
+  const terms=keywords(question);
   const chunks:Passage[]=[];
   for(const doc of docs) {
     if(!doc.text || doc.issue) continue;
     const chars=Array.from(doc.text);
-    const path=fold(doc.path);
-    const boost=terms.filter(t=>path.includes(t)).length;
+    const boost=matches(doc.path,terms,true).score;
     for(let start=0;start<chars.length;start+=480) {
       const excerpt=chars.slice(start,start+600).join('').trim();
-      const text=fold(excerpt);
-      const score=boost+2*terms.filter(t=>text.includes(t)).length;
+      const body=matches(excerpt,terms);
+      const score=body.score ? boost+2*body.score : 0;
       chunks.push({doc,score,excerpt,part:1+start/480});
       if(start+600>=chars.length) break;
     }
@@ -207,8 +250,10 @@ export async function askDocuments(chunks:Source[],question:string,signal:AbortS
   const result:Evidence[]=[];
   for(const {answer,quote,source} of points) {
     const passage=selected[source-1];
-    if(Number.isInteger(source) && passage && typeof answer==='string' && typeof quote==='string' &&
-       quote.trim() && passage.excerpt.includes(quote)) result.push({answer,quote,passage});
+    if(Number.isInteger(source) && passage && typeof answer==='string' && answer.trim() &&
+       typeof quote==='string' && quote.trim() && passage.excerpt.includes(quote) &&
+       !result.some(point=>point.answer===answer && point.quote===quote && point.passage===passage))
+      result.push({answer,quote,passage});
   }
   return result;
 }

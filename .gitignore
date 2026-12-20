@@ -33,6 +33,7 @@ aether-memories-*.json
 aether-file-plan-*.json
 /local-documents/
 /file-search-samples/
+file-search-evaluations/
 knowledge-samples/
 knowledge-index/
 library-samples/

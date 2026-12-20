@@ -87,6 +87,8 @@ Recognized requests open the relevant panel and stay out of chat history. Only y
 
 Open **Find files → Try sample files** for a demo. You can also type `/find my solar panel notes` in the composer. This opens a search in the current tab without sending a chat message. Choose a folder or individual documents and review the selection before searching.
 
+Try `/find bike invoice` to locate a French document mentioning a *facture* for a *vélo*. The finder recognizes a [small set of English and French equivalents](docs/file-search.md#temporary-finder-coverage) without loading a model. Previews favor nearby matches so you can check the details before asking a question.
+
 | Method | Where the search runs |
 | --- | --- |
 | File names | Browser only, using names and relative paths |

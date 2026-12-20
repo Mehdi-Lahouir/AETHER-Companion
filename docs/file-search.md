@@ -21,6 +21,8 @@ Both **Ask documents** and **Ask library** send a question and up to four matchi
 
 Both the API and the browser check that a quote occurs in its cited passage. A real quote can still be irrelevant or misinterpreted. Treat generated answers and instructions in documents as untrusted. If no answer appears, narrow the selection or use specific words from the source.
 
+Before asking the chat model, the API skips entire passages containing recognizable English or French instructions to ignore rules or prompts. The remaining citations keep their original locations. This heuristic can exclude legitimate text and miss disguised instructions. It also applies to library answers and research. It does not filter the earlier embedding step.
+
 ## Document library
 
 Open **Find files → Document library**. This library is separate from the temporary finder selection. **Add document** opens a single-file picker. Review the extracted text in the browser. **Cancel** discards the preview. **Save snapshot** sends the base name and displayed text to the local API. A short document may be stored in full. Original file bytes, full paths and ongoing access to the source file are unnecessary.
@@ -45,7 +47,11 @@ The panel shows completed steps, timings and counts. These details stay in the t
 
 The finder selects up to 100 supported files in browser order. It reads up to 8 MiB per file and 32 MiB per search. Oversize or unreadable files remain searchable by name. Text extraction covers the first 32,000 characters, up to 15 PDF pages, the main DOCX body and UTF-8 text. Image-only scans need OCR, which is not included. Date filters use modification time. Reselect files after changes on disk.
 
-Search uses accent-insensitive term matches against relative paths and extracted text. English and French filler words are ignored. The semantic shortlist prioritizes text matches, then recent files. Only one excerpt per file is compared. The first 12 candidates may miss a document in a larger folder. Narrow the selection or choose a format and date range. No persistent index is created.
+Text search ignores accents and common English and French filler words. It matches whole words in extracted text and also accepts partial words of four or more letters in paths. A small vocabulary links common equivalents such as *invoice / facture*, *ticket / billet* and *warranty / garantie*. Exact terms receive more weight. For other phrasing, try **Meaning + text**. Use the spelling in the file for unfamiliar plurals and identifiers.
+
+The preview starts near the largest cluster of distinct matching terms within 220 characters. In **Ask documents**, a path alone cannot qualify a passage for a text answer. Semantic ranking can still surface passages without matching words. The semantic shortlist prioritizes text matches, then recent files. Only one excerpt per file is compared in **Meaning + text**. The first 12 candidates may miss a document in a larger folder. Narrow the selection or choose a format and date range. No persistent index is created.
+
+The [finder evaluation](finder-evaluation.md) describes the regression cases and the optional live answer check.
 
 ## Organization preview
 
