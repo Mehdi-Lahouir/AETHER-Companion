@@ -102,6 +102,10 @@ Filter by format or modification date. **Organize preview** groups the selection
 
 ### Document library
 
+When two similarly worded passages give different prices, dates or weights, look for **Possible conflict**. Open both citations to check their context. The same [comparison checks](docs/file-search.md#possible-conflicts) apply to temporary files and research.
+
+The library stores up to 100 snapshots. AETHER prepares searchable terms when saving each passage. Existing snapshots are updated automatically on first startup after the upgrade. See the [full-library benchmark](docs/library-evaluation.md#at-the-100-snapshot-limit) for measurements and limitations.
+
 Open **Find files → Document library → Add document**. Review the extracted text, optionally enable local embeddings, then choose **Save snapshot**. Search saved passages after a reload or choose **Ask library** for answers with expandable citations. Search all saved documents or select one by name.
 
 Try `/library bike invoice` to find a saved *facture du vélo*. Search gives different snapshots a chance to appear in the four results. For a comparison, use `/research Compare Cedar and Elm delivery costs` with your own project names. If a generated answer includes a number missing from its quote, AETHER displays the source excerpt instead. See the [library evaluation](docs/library-evaluation.md).

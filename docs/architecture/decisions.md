@@ -94,3 +94,9 @@ The page policy allows Angular runtime compilation and injected styles while res
 Recognition and recall can match French accents and apostrophe variants. Duplicate checks preserve accents in ordinary notes and map only a limited set of answer-style aliases across languages. The original source, wording, approval status and retention remain authoritative. Balanced capture keeps the existing five English phrases. Existing opposing approved styles are excluded from recall until the user resolves them. No migration edits earlier memories.
 
 The [synthetic regression suite](../memory-evaluation.md) uses isolated tables. CI enforces deterministic checks. Optional model-based measurements report results separately and never raise the number of notes passed into chat.
+
+## 019 Stored library search terms
+
+PostgreSQL computes a normalized array of English stems for each excerpt during migration and on subsequent writes. Searches filter by overlapping terms before scoring and fetch full excerpts for the four selected rows. Eligible embedding candidates remain in scope even without word overlap. This uses additional database space and shifts work to insertion. See the [100-snapshot benchmark](../library-evaluation.md#at-the-100-snapshot-limit).
+
+Database revision 008 and archive layout 007 are tracked separately. PostgreSQL COPY omits generated columns, so the existing archive layout remains valid. The recovery test checks that a populated 007 database produces the same passage bytes after migration and that restore regenerates searchable terms.

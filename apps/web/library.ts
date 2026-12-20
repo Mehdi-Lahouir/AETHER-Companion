@@ -94,6 +94,7 @@ type Result={name:string;part:number;excerpt:string};
       <div role="status" class="find-status">{{message}}</div>
       @for (point of answers; track point) {
         <article class="hit">
+          @if (point.conflict) { <small>Possible conflict · Compare the cited values</small> }
           <strong>{{point.answer}}</strong>
           <details>
             <summary>{{point.passage.doc.path}} · Passage {{point.passage.part}}</summary>

@@ -333,7 +333,7 @@ async function researchTest(page) {
     prompts.push(r.request().postDataJSON());
     return r.fulfill({json:{searches:['Orion','Vega']}});
   });
-  const hits=docs.map((d,i)=>({...d,part:1,excerpt:i?'Vega arrives in July.':'Orion arrives in June.'}));
+  const hits=docs.map((d,i)=>({...d,part:1,excerpt:i?'Orion arrives July 4.':'Orion arrives June 4.'}));
   await page.route(search,r=>{
     const body=r.request().postDataJSON();
     queries.push(body);
@@ -342,7 +342,9 @@ async function researchTest(page) {
   });
   await page.route(answer,r=>{
     answers.push(r.request().postDataJSON());
-    return r.fulfill({json:{points:[{source:1,answer:'June',quote:'June'},{source:2,answer:'July',quote:'July'}]}});
+    return r.fulfill({json:{points:hits.map((hit,i)=>({
+      source:i+1,answer:hit.excerpt,quote:hit.excerpt,conflict:true
+    }))}});
   });
   const question='Compare Orion and Vega deadlines';
   await submitLocal(page,'/research '+question,'Plan library research');
@@ -358,6 +360,7 @@ async function researchTest(page) {
   await library.getByText(/2 citations/).waitFor();
   assert.deepEqual(queries.map(q=>q.query),['Orion','Vega deadline']);
   assert.deepEqual(answers,[{question,passages:hits.map(h=>h.excerpt)}]);
+  assert.equal(await library.getByText(/Possible conflict/).count(),2);
   assert.equal(await library.locator('article').count(),2);
   await library.getByLabel('Search scope').selectOption('0');
   await library.getByText('Plan research',{exact:true}).click();

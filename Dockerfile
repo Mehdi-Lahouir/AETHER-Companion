@@ -59,6 +59,7 @@ COPY --chmod=0644 apps/api/http_policy.py .
 COPY --chmod=0644 apps/api/project_context.py .
 COPY --chmod=0644 apps/api/memory.py .
 COPY --chmod=0644 apps/api/library.py .
+COPY --chmod=0644 apps/api/evidence.py .
 COPY --chmod=0644 apps/api/routing.py .
 COPY --chmod=0644 apps/api/workspace.py .
 COPY --chmod=0644 apps/api/main.py .

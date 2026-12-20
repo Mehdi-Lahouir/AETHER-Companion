@@ -17,6 +17,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+import evidence
 import library
 import routing
 import workspace
@@ -397,7 +398,8 @@ class CitedPoint(BaseModel):
         # Prefer the source wording to guessing at locale-specific conversions.
         numbers = r"[+\-−]?\d+(?:[.,]\d+)*%?"
         answer = self.answer
-        if not set(re.findall(numbers, answer)).issubset(re.findall(numbers, self.quote)):
+        if (not set(re.findall(numbers, answer)).issubset(re.findall(numbers, self.quote))
+                or not evidence.values(answer) <= evidence.values(self.quote)):
             answer = f"Source excerpt — “{self.quote}”"
         return self.model_copy(update={"source": original_source, "answer": answer})
 
@@ -405,6 +407,14 @@ class CitedPoint(BaseModel):
 class DocumentAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
     points: list[CitedPoint] = Field(max_length=4)
+
+
+class CheckedPoint(CitedPoint):
+    conflict: bool = False
+
+
+class CheckedAnswer(BaseModel):
+    points: list[CheckedPoint] = Field(max_length=4)
 
 
 async def document_inference(body: DocumentQuestion, keep: int) -> DocumentAnswer:
@@ -597,13 +607,13 @@ async def plan_research(body: ResearchGoal) -> ResearchPlan:
             raise HTTPException(503, "No usable plan returned. Try a shorter question.") from None
 
 
-@app.post("/api/v1/skills/file-search/answer", dependencies=[Depends(local)])
-async def answer_documents(body: DocumentQuestion) -> DocumentAnswer:
+@app.post("/api/v1/skills/file-search/answer", dependencies=[Depends(local)], response_model_exclude_defaults=True)
+async def answer_documents(body: DocumentQuestion) -> CheckedAnswer:
     # Keep original citation numbers even when a passage is withheld from the model.
     allowed = [i for i, passage in enumerate(body.passages)
                if not DIRECTIVE.search(fold(" ".join(passage.split())))]
     if not allowed:
-        return DocumentAnswer(points=[])
+        return CheckedAnswer(points=[])
     filtered = DocumentQuestion(question=body.question, passages=[body.passages[i] for i in allowed])
     policy = await metrics()
     if not policy.allowed:
@@ -616,10 +626,16 @@ async def answer_documents(body: DocumentQuestion) -> DocumentAnswer:
         except (httpx.HTTPError, KeyError, TypeError, ValueError):
             raise HTTPException(503, "Local document answer unavailable") from None
     # Source numbers are request-local. Never trust model-generated paths or quotations.
-    return DocumentAnswer(points=[
+    verified = [
         point.verified(allowed[point.source - 1] + 1) for point in answer.points
         if point.source <= len(allowed) and point.quote in filtered.passages[point.source - 1]
-    ])
+    ]
+    variants = evidence.differences(body.question, {i+1: body.passages[i] for i in allowed},
+                                    [(point.source, point.quote) for point in verified])
+    points = [CheckedPoint(answer=quote, source=i, quote=quote, conflict=True) for i, quote in variants]
+    points.extend(CheckedPoint(**p.model_dump()) for p in verified
+                  if not any(i == p.source and (p.quote in quote or quote in p.quote) for i, quote in variants))
+    return CheckedAnswer(points=points[:4])
 
 
 @app.get("/api/v1/organizer/status", dependencies=[Depends(local)])

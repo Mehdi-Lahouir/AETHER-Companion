@@ -126,16 +126,18 @@ def search(body: Search, vector: list[float] | None) -> list[dict[str, object]]:
                             '[^[:alnum:]]+', ' ', 'g'))) AS filename
                     FROM library_documents
                     WHERE CAST(:key AS uuid) IS NULL OR id=:key
-                ), passages AS MATERIALIZED (
-                    SELECT d.id,d.name,p.part,p.excerpt,
-                        tsvector_to_array(to_tsvector('english',
-                            regexp_replace(normalize(lower(p.excerpt), NFD), '[\u0300-\u036f]', '', 'g'))) AS words,
-                        d.filename,
+                ), vocabulary AS (
+                    SELECT ARRAY(SELECT DISTINCT unnest(direct || synonyms) FROM terms) AS all_words
+                ), passages AS (
+                    SELECT d.id,d.name,p.part,p.search_words AS words,d.filename,
                         CASE WHEN d.encoder=:encoder AND p.embedding IS NOT NULL
                             THEN 1-(p.embedding <=> CAST(:vector AS vector)) END AS similarity
                     FROM documents d JOIN library_passages p ON p.document=d.id
-                ), scored AS (
-                    SELECT id,name,part,excerpt,similarity,
+                    CROSS JOIN vocabulary
+                    WHERE p.search_words && all_words OR d.filename && all_words
+                        OR (CAST(:vector AS vector) IS NOT NULL AND d.encoder=:encoder AND p.embedding IS NOT NULL)
+                ), scored AS MATERIALIZED (
+                    SELECT id,name,part,similarity,
                         (SELECT COALESCE(sum(CASE
                             WHEN words && direct THEN 1.0
                             WHEN words && synonyms THEN 0.8
@@ -149,9 +151,13 @@ def search(body: Search, vector: list[float] | None) -> list[dict[str, object]]:
                 ), candidates AS (
                     SELECT *, row_number() OVER (PARTITION BY id ORDER BY score DESC,part) AS position
                     FROM ranked
+                ), best AS (
+                    SELECT * FROM candidates
+                    ORDER BY (position=1) DESC, score DESC, id,part LIMIT 4
                 )
-                SELECT id,name,part,excerpt FROM candidates
-                ORDER BY (position=1) DESC, score DESC, id,part LIMIT 4
+                SELECT b.id,b.name,b.part,p.excerpt FROM best b
+                JOIN library_passages p ON p.document=b.id AND p.part=b.part
+                ORDER BY (b.position=1) DESC,b.score DESC,b.id,b.part
             """), {"terms": json.dumps(search_terms(body.query)), "encoder": encoder, "key": body.document,
                    "vector": json.dumps(vector) if vector else None})
             return [dict(row) for row in rows.mappings()]

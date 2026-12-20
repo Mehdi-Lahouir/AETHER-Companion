@@ -26,6 +26,7 @@ jobs:
       - run: docker compose exec -T app python - < tests/memory_integration.py
       - run: docker compose exec -T app python - < tests/memory_quality.py
       - run: docker compose exec -T app python - < tests/library_quality.py
+      - run: docker compose exec -T app python - < tests/library_scale.py --quick
       - run: docker compose exec -T app python - < tests/workspace_integration.py
       - run: docker compose exec -T app python - < tests/project_context_integration.py
       - run: docker build --target browser -t aether-companion-browser .

@@ -9,6 +9,8 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import psycopg
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import create_engine
 
 import archive as a
@@ -69,7 +71,17 @@ def rejects(action, exception=a.Problem):
 with patch.object(a, "DSN", source), patch.object(a, "JOURNAL", journal):
     with patch.object(a, "LIMIT", 10):
         rejects(a.snapshot)
-    meta = a.create(path, secret)
+    # Create an archive from an actual 007 database and verify the upgraded
+    # source emits identical passage data before importing into a fresh 008.
+    config = Config()
+    config.set_main_option("script_location", "migrations")
+    with patch.object(history, "engine", sample):
+        command.downgrade(config, "007_item_activity")
+        with patch.object(a, "DB_REVISION", "007_item_activity"):
+            meta = a.create(path, secret)
+        history.migrate()
+    sample.dispose()
+    assert a.decode(a.snapshot())[1]["library_passages"] == a.read(path, secret)[1]["library_passages"]
     assert all(n == 1 for n in meta["counts"].values())
     with patch.object(a, "JOURNAL", Path("/tmp/absent.db")):
         assert a.decode(a.snapshot())[0]["counts"]["journal"] == 0
@@ -90,6 +102,8 @@ with patch.object(a, "SCHEMA", "future"):
     rejects(lambda: a.read(path, secret))
 verified, parts = a.read(path, secret)
 assert verified == meta
+assert verified["schema"] == "007_item_activity"
+assert len(parts["library_passages"].split(b"\t")) == 4
 with patch.dict(os.environ, RECOVERY_PROJECT="aether-companion"):
     rejects(lambda: a.restore(meta, parts))
 with psycopg.connect(a.DSN) as conn:
@@ -112,6 +126,8 @@ with psycopg.connect(a.DSN) as conn:
     assert conn.execute("SELECT content FROM messages").fetchone() == ("Line one\nLine two\t\\",)
     assert conn.execute("SELECT vector_dims(embedding),source_id FROM memories").fetchone() == (1024, chat)
     assert conn.execute("SELECT vector_dims(embedding) FROM library_passages").fetchone() == (1024,)
+    assert conn.execute("SELECT search_words=tsvector_to_array(to_tsvector('english',excerpt)) "
+                        "FROM library_passages").fetchone() == (True,)
     assert conn.execute("SELECT content FROM memory_versions WHERE memory_id=%s", (note,)).fetchone() == ("Prior",)
     assert conn.execute("INSERT INTO messages(conversation_id,role,content,mode) VALUES (%s,'assistant','ok','plan') RETURNING id",
                         (chat,)).fetchone() == (2,)

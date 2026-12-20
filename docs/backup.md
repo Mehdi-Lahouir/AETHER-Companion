@@ -32,7 +32,7 @@ Version 1 uses scrypt and AES-256-GCM through Python's cryptography library. The
 
 ## Restore to a new project
 
-Use the AETHER version that created the archive. Version 1 accepts schema `007_item_activity` and up to 64 MiB of serialized table and journal data. If a newer release changes the schema, restore with the matching version first and follow its upgrade path.
+Version 1 accepts archive layout `007_item_activity` and up to 64 MiB of serialized table and journal data. Database revision `008_library_terms` retains this layout. PostgreSQL regenerates search terms from the stored excerpts during restore. Rebuild the maintenance image after updating the app. For incompatible layouts, restore with the matching release first and follow its upgrade path.
 
 Place the verified file in `backups/`. Choose a fresh name beginning with `aether-restore-`. Use the same name throughout this example. **Start only the new database before importing.** Starting the app initializes the tables and makes the target ineligible for restore.
 

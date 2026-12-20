@@ -21,7 +21,9 @@ import history
 from service import initialize_journal
 
 MAGIC = b"AETHERBK\x01"
+# COPY skips generated columns. Revision 008 keeps the 007 archive layout.
 SCHEMA = "007_item_activity"
+DB_REVISION = "008_library_terms"
 LIMIT = 64 * 1024 * 1024
 TABLES = ("conversations", "messages", "memory_settings", "memories", "memory_versions",
           "library_documents", "library_passages", "projects", "work_items", "project_entries", "chat_projects")
@@ -63,7 +65,7 @@ def tables(conn):
 
 def check_schema(conn):
     if tables(conn) != set(TABLES) | {"alembic_version"} or conn.execute(
-            "SELECT version_num FROM alembic_version").fetchall() != [(SCHEMA,)]:
+            "SELECT version_num FROM alembic_version").fetchall() != [(DB_REVISION,)]:
         raise Problem("Unexpected database schema. Use the matching AETHER release.")
 
 

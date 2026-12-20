@@ -21,7 +21,32 @@ Get-Content -Raw -Encoding utf8 tests/library_quality.py | docker compose exec -
 
 CI runs the model-free checks, including scope, stable ordering, filename matching, synthetic vector thresholds and encoder isolation. For two optional local answer checks append `--live` after the final dash. This sends synthetic passages to the running answer endpoint. Model output may vary.
 
+## At the 100-snapshot limit
+
+The [scale test](../tests/library_scale.py) creates 100 synthetic snapshots of about 32,000 characters each in temporary tables. The 6,700 passages include similar names, two conflicting delivery prices, different years and matching quantities in grams and kilograms. Ten queries run three times each. The comparison checks require all expected values among the first two or three passages. Single-detail questions check the first result.
+
+| Same local Docker environment | Median | 95th percentile | Cases passed |
+| --- | ---: | ---: | ---: |
+| Before (`192eebe`) | 695.0 ms | 973.9 ms | 10/10 |
+| Stored search terms | 10.3 ms | 13.8 ms | 10/10 |
+
+These are timings of the search function using a single database connection. They exclude loading snapshots, HTTP, model inference and concurrent requests. Most text is repeated filler, so term diversity is low. The test verifies retrieval of both prices when records disagree. It cannot determine which price is authoritative. CI runs one round and checks results without a machine-specific latency threshold.
+
+Run in a disposable migrated Docker project with the app running. Add the project's `-p` option after `docker compose` if needed.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 tests/library_scale.py | docker compose exec -T app python -B -
+```
+
 ## Live observations
+
+The [conflict check](../tests/document_conflicts_live.py) submits four pairs of similarly worded synthetic statements directly to the answer endpoint. It repeats both French questions. The original model output showed both prices for Cedar but only one reopening date, and it skipped both Nantes fare questions. With the comparison check enabled, all six requests displayed both original sentences with their source numbers and a possible-conflict warning. These checks cover four specific examples and include deterministic fallback results.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 tests/document_conflicts_live.py | docker compose exec -T app python -B -
+```
 
 The first comparison quoted 125 euros correctly but generated a price of 1.25 euros. With numeric validation enabled, the response displayed the original 125-euro excerpt alongside the correctly cited 185-euro answer. The French invoice answer cited 86 euros. The check accepts a marked source excerpt when it supplies the expected figure from the correct document.
 

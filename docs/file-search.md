@@ -21,7 +21,13 @@ Both **Ask documents** and **Ask library** send a question and up to four matchi
 
 Both the API and the browser check that a quote occurs in its cited passage. A real quote can still be irrelevant or misinterpreted. Treat generated answers and instructions in documents as untrusted. If no answer appears, narrow the selection or use specific words from the source.
 
-When a generated answer contains a numeric value missing from its verified quote, the API replaces that answer with **Source excerpt** and the original quote. This conservative comparison checks digit sequences including decimal punctuation, signs and percentages. It can flag equivalent formats. It cannot catch every mistake, including swapped labels, changed units and numbers written in words.
+When a generated answer contains a numeric value missing from its verified quote, the API replaces that answer with **Source excerpt** and the original quote. It checks digit sequences, signs, percentages and selected combinations of numbers with dates, currencies and mass units. Formatting differences can trigger this safeguard. Swapped labels, unsupported units and numbers written in words can still slip through.
+
+### Possible conflicts
+
+**Ask documents**, **Ask library** and research can flag two or more passages that use the same wording with different prices, dates or weights. Each flagged answer shows the original sentence. Expand the citation to compare the file, passage and highlighted text. Check the effective date and revision before deciding which applies.
+
+The check compares one value at a time, keeping other context such as a year or destination in place. It looks for a quoted value in a verified answer. If no verified answer is available, a fallback requires a recognized question type and at least two matching subject words. The first matching group can occupy up to four citations. Only the submitted passages are checked. Paraphrases, different languages across sources, long sentences and unit conversions can defeat the comparison. A warning indicates a difference worth reviewing. Silence offers no guarantee of agreement.
 
 Before asking the chat model, the API skips entire passages containing recognizable English or French instructions to ignore rules or prompts. The remaining citations keep their original locations. This heuristic can exclude legitimate text and miss disguised instructions. It also applies to library answers and research. It does not filter the earlier embedding step.
 

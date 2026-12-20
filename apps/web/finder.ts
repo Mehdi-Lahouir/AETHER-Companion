@@ -91,6 +91,7 @@ import {Evidence, askDocuments, passages} from './documents';
       <div class="find-status" role="status">{{status}}</div>
       @for (point of evidence; track point; let i=$index) {
         <article class="hit">
+          @if (point.conflict) { <small>Possible conflict · Compare the cited values</small> }
           <strong>{{point.answer}}</strong>
           <details>
             <summary>[{{i+1}}] {{point.passage.doc.path}} · Passage {{point.passage.part}}</summary>
