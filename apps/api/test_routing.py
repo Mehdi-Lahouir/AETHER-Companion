@@ -8,7 +8,7 @@ import main
 import routing
 
 headers = {"X-Aether": "local"}
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 policy = main.Metrics(cpu=30, free_mb=6000, min_mb=3500, max_cpu=90,
                       allowed=True, mode="balanced", keep_seconds=90)
 

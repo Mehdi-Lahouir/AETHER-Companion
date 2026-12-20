@@ -9,7 +9,7 @@ import main
 import memory
 from history import Mode
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 body = {"messages": [{"role": "user", "content": "hello"}]}
 headers = {"x-aether": "local"}
 

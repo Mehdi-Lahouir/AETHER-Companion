@@ -29,14 +29,15 @@ def plan(client, dst="Notes/report.txt"):
 def test_gate(client, monkeypatch):
     assert TestClient(s.app).post("/list").status_code == 403
     monkeypatch.delenv("ORGANIZER_ENABLED", raising=False)
-    api = TestClient(main.app, headers={"X-Aether": "local"})
+    api = TestClient(main.app, base_url="http://127.0.0.1", headers={"X-Aether": "local"})
     assert not api.get("/api/v1/organizer/status").json()["enabled"]
     assert api.post("/api/v1/organizer/list", json={}).status_code == 403
     assert api.post("/api/v1/organizer/delete", json={}).status_code == 422
 
 
 @pytest.mark.parametrize("dst", ["../draft.txt", "/draft.txt", "a/b/c.txt", ".hidden.txt",
-                                 "a\\b.txt", "CON.txt", "password.txt", "draft.csv", "DRAFT.txt"])
+                                 "a\\b.txt", "CON.txt", "password.txt", "draft.csv", "DRAFT.txt",
+                                 "passwd.txt", "recovery_codes.txt", "Recovery code/draft.txt"])
 def test_invalid(client, dst):
     assert client.post("/preview", json={"src": "draft.txt", "dst": dst}).status_code == 422
 

@@ -16,7 +16,10 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
+
+from http_policy import HttpPolicy, validation_error
 
 ROOT = Path("/files")
 DB = Path("/journal/actions.sqlite3")
@@ -25,6 +28,8 @@ FLAGS = os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY
 LOCK = threading.Lock()
 FOLDERS = {"pdf": "PDFs", "txt": "Notes", "md": "Notes", "csv": "Spreadsheets", "docx": "Word documents"}
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_exception_handler(RequestValidationError, validation_error)
+app.add_middleware(HttpPolicy, organizer=True)
 
 
 def initialize_journal(path: Path) -> None:
@@ -57,7 +62,8 @@ Access = Annotated[None, Depends(require_code)]
 def allowed(name: str, folder: bool = False) -> bool:
     if not re.fullmatch(r"[\w(][\w .()'-]{0,149}", name) or name.endswith((".", " ")):
         return False
-    if re.search(r"password|secret|credential|private[-_ ]?key|token|aether-(chat|memories|file-plan)-", name, re.IGNORECASE):
+    if re.search(r"password|passwd|secret|credential|private[-_ ]?key|recovery[-_ ]?code|token|"
+                 r"aether-(chat|memories|file-plan)-", name, re.IGNORECASE):
         return False
     if re.fullmatch(r"con|aux|nul|prn|com[0-9]|lpt[0-9]", name.split(".")[0], re.IGNORECASE):
         return False

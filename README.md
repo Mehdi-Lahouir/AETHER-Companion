@@ -259,6 +259,8 @@ Only the app publishes a host port, bound to `127.0.0.1:5781`. Ollama and the Go
 
 > **Use on a trusted, single-user computer.** The local API has no user authentication. Keep the port private and avoid public tunnels. Check answers before relying on them.
 
+See [Security and privacy](SECURITY.md) for the trust boundaries, browser safeguards and private reporting guidance. The organizer clears its browser session after five minutes idle. Choose **Disconnect** to clear it immediately. Removing Docker folder access is a [separate step](docs/organizer.md#access-and-disconnection).
+
 ## Performance
 
 In a local Qwen3 4B test, the RTX 2060 generated tokens about **7.5× faster** than the CPU once the model was loaded.

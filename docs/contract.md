@@ -1,5 +1,13 @@
 # Local HTTP contract
 
+## Local request rules
+
+Use `127.0.0.1` or `localhost` with the published port. Browser API requests must come from the same origin. The API rejects mismatched or opaque origins and cross-site or same-site cross-origin fetch metadata. Non-browser clients can omit browser metadata. Use exactly one `X-Aether: local` header except for health and status. This public header does not authenticate a user.
+
+Use `application/json` for JSON bodies. The chat limit is 4 MiB, organizer requests are limited to 64 KiB and other API requests to 1 MiB. Field-specific limits still apply. Oversized bodies return 413 and unsupported content types return 415. Validation failures return a generic 422 detail without submitted values. API responses use `Cache-Control: no-store`, including chat streams.
+
+The generated schema is available at `/openapi.json`. The two built-in interactive documentation pages are disabled to avoid third-party assets. See the [security policy](../SECURITY.md).
+
 ## File search
 
 POST `/api/v1/skills/file-search/rank` requires `X-Aether: local`. Supply a nonblank query of up to 300 characters and an array named `excerpts` containing 1–12 nonblank strings of up to 900 characters each. Unknown fields are rejected. The response has a `scores` array of cosine similarities in input order. The endpoint accepts text only. It never opens a file or writes a history or memory record. Expect 409 for model contention, 503 for resource pressure or unavailable embeddings and 422 for invalid inputs.

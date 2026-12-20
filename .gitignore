@@ -71,6 +71,8 @@ target/
 playwright-report/
 blob-report/
 *.har
+security-reports/
+*.har.zip
 test-results/
 *.log
 .DS_Store

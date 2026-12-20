@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 import main
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 url = "/api/v1/research/plan"
 headers = {"X-Aether": "local"}
 goal = {"question": "Compare the delivery dates of Orion and Vega."}

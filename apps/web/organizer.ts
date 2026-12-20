@@ -1,4 +1,4 @@
-import {ChangeDetectorRef, Component, ElementRef, EventEmitter, Output, ViewChild, inject} from '@angular/core';
+import {ChangeDetectorRef, Component, ElementRef, EventEmitter, HostListener, OnDestroy, Output, ViewChild, inject} from '@angular/core';
 import {Icon} from './visuals';
 import type {MoveDraft} from './commands';
 
@@ -29,7 +29,8 @@ interface Listing {
     .batch-list strong{display:block}
   `],
   template:`
-  <dialog #panel aria-label="Organize files" class="finder" (close)="!panel.open && reset()" (cancel)="busy && $event.preventDefault()">
+  <dialog #panel aria-label="Organize files" class="finder" (close)="!panel.open && reset()" (cancel)="busy && $event.preventDefault()"
+    (input)="activity()" (click)="activity()" (keydown)="activity()">
     <div class="title">Organize files<button class="icon" title="Close organizer" [disabled]="busy" (click)="panel.close()"><ae-icon name="close"/></button></div>
     @if (draft) {
       <div class="selection"><small>Requested change · awaiting review</small>{{draft.src}} → {{draft.folder ? draft.folder+'/' : ''}}{{draft.name}}</div>
@@ -39,6 +40,11 @@ interface Listing {
       <button class="primary" (click)="panel.close(); browse.emit()">Open Find files</button>
       <p>For real moves and renames, connect one folder with Docker. See docs/organizer.md in the project.</p>
     } @else if (enabled) {
+      @if(data){
+        <div class="actions"><small>Browser disconnects after 5 minutes idle.</small>
+          <button [disabled]="busy" (click)="resetConnection()">Disconnect</button>
+        </div>
+      }
       @if (!data) {
         <p>Connect to the folder mounted by Docker. Get the code from your local terminal.</p>
         <code>docker compose exec -T organizer cat /tmp/approval</code>
@@ -125,7 +131,7 @@ interface Listing {
     <p role="status">{{busy?'Checking organizer…':message}}</p>
   </dialog>`
 })
-export class FileOrganizer {
+export class FileOrganizer implements OnDestroy {
   @ViewChild('panel') panel!:ElementRef<HTMLDialogElement>;
   @Output() browse=new EventEmitter<void>();
   private cd=inject(ChangeDetectorRef);
@@ -142,8 +148,31 @@ export class FileOrganizer {
   folder='';
   name='';
   draft?:MoveDraft;
+  private expires=0;
+  private timer?:number;
+
+  ngOnDestroy(){clearTimeout(this.timer);}
+
+  @HostListener('window:focus')
+  @HostListener('document:visibilitychange')
+  expired(){
+    if(!this.expires || this.busy || Date.now()<this.expires) return false;
+    this.resetConnection();
+    this.message='Disconnected after five minutes idle. Enter the code again.';
+    this.cd.markForCheck();
+    return true;
+  }
+
+  activity(){
+    if(this.expired() || !this.code) return;
+    clearTimeout(this.timer);
+    this.expires=Date.now()+300000;
+    this.timer=window.setTimeout(()=>this.expired(),300000);
+  }
 
   reset() {
+    clearTimeout(this.timer);
+    this.expires=0;
     this.batch=undefined;
     this.candidates=[];
     this.draft=undefined;
@@ -171,19 +200,19 @@ export class FileOrganizer {
     return result;
   }
 
-  private resetConnection() {
+  resetConnection() {
     this.reset();
     this.enabled=true;
   }
 
   private async run(task:()=>Promise<void>) {
-    if(this.busy) return;
+    if(this.busy || this.expired()) return;
     this.busy=true;
     this.message='';
     try {await task();}
     catch(error) {
       this.message=error instanceof Error?error.message:'Organizer unavailable.';
-    } finally {this.busy=false; this.cd.markForCheck();}
+    } finally {this.busy=false; this.activity();this.cd.markForCheck();}
   }
 
   choose(name:string) {

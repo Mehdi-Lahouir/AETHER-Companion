@@ -11,6 +11,42 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function organizerPrivacyTest(browser){
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(7500);
+  const actions=[];
+  await page.clock.setFixedTime(new Date('2026-03-01T10:00:00Z'));
+  await page.route('**/api/v1/organizer/*',route=>{
+    const action=route.request().url().split('/').pop();
+    actions.push(action);
+    if(action==='status') return route.fulfill({json:{enabled:true}});
+    if(action==='list') return route.fulfill({json:{files:[{name:'Draft.txt',folder:'Notes',year:'2026'}],history:[]}});
+    return route.fulfill({json:{ticket:'test',src:'Draft.txt',dst:'Notes/Draft.txt',create:true}});
+  });
+  await page.goto('http://127.0.0.1:8000');
+  await page.getByTitle('Open sidebar').click();
+  await page.getByRole('button',{name:'Organize files'}).click();
+  const dialog=page.getByRole('dialog',{name:'Organize files'});
+  const code=dialog.getByLabel('Organizer code');
+  for(const manual of [true,false]){
+    assert.equal(await code.inputValue(),'');
+    await code.fill('a'.repeat(32));
+    await dialog.getByText('Connect',{exact:true}).click();
+    await dialog.getByText('Preview move').click();
+    await dialog.getByText('Approve move').waitFor();
+    if(manual) await dialog.getByText('Disconnect',{exact:true}).click();
+    else {
+      await page.clock.setFixedTime(new Date('2026-03-01T10:06:00Z'));
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await dialog.getByText(/Disconnected after five minutes/).waitFor();
+    }
+    assert.equal(await code.inputValue(),'');
+    assert.equal(await dialog.getByText('Approve move').count(),0);
+  }
+  assert.deepEqual(actions,['status','list','preview','list','preview']);
+  await page.close();
+}
+
 async function briefingTest(browser){
   const page=await browser.newPage({viewport:{width:390,height:844},timezoneId:'Europe/Paris'});
   page.setDefaultTimeout(7500);
@@ -650,11 +686,16 @@ async function fileSearch(page) {
   const browser = await chromium.launch({executablePath:'/usr/bin/chromium', args:['--no-sandbox','--disable-dev-shm-usage']});
   try {
     await briefingTest(browser);
+    await organizerPrivacyTest(browser);
     for (const width of [1440,420,390]) {
       const page = await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(9000);
       const errors = [];
       page.on('pageerror', e => errors.push(e.message));
+      await page.addInitScript(()=>{
+        window.addEventListener('securitypolicyviolation',e=>console.error('Blocked directive '+e.effectiveDirective));
+      });
+      page.on('console',m=>{if(m.text().startsWith('Blocked directive ')) errors.push(m.text())});
       let calls = 0;
       const name='Find my files about '+crypto.randomUUID().slice(0,12);
       await page.route('**/api/status', route => route.fulfill({json:{
@@ -672,7 +713,9 @@ async function fileSearch(page) {
           reason:calls<=3?'Specialist model not installed':'Selected thinking mode'};
         return route.fulfill({contentType:'application/x-ndjson',body:JSON.stringify({route:info})+'\n'+JSON.stringify({delta})+'\n{"done":true}\n'});
       });
-      await page.goto('http://127.0.0.1:8000');
+      const home=await page.goto('http://127.0.0.1:8000');
+      assert.match(home.headers()['content-security-policy'],/frame-ancestors 'none'/);
+      assert.equal(home.headers()['referrer-policy'],'no-referrer');
       await projectChatTest(page,width);
       await workspaceTest(page);
       await researchTest(page);

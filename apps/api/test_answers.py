@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 import main
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 url = "/api/v1/skills/file-search/answer"
 headers = {"X-Aether": "local"}
 question = {"question": "When is delivery?", "passages": [

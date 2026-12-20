@@ -8,6 +8,7 @@ from typing import Annotated, Literal, Protocol
 
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator
@@ -19,16 +20,19 @@ import library
 import routing
 import workspace
 from history import Mode, load_context, local, router
+from http_policy import HttpPolicy, validation_error
 from memory import embed, recall
 from memory import router as memory_router
 from project_context import Selection
 
-app = FastAPI()
+app = FastAPI(docs_url=None, redoc_url=None)
+app.add_exception_handler(RequestValidationError, validation_error)
 app.include_router(router)
 app.include_router(memory_router)
 app.include_router(library.router)
 app.include_router(workspace.router)
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"])
+app.add_middleware(HttpPolicy)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 model = routing.DEFAULT
 runtime = "http://ollama:11434/api"
 slot = asyncio.Lock()

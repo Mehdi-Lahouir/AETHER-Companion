@@ -21,7 +21,7 @@ docker compose up -d --build --wait
 docker compose exec -T organizer cat /tmp/approval
 ```
 
-4. Open **Organize files** in the sidebar. Enter the code and select **Connect**. Closing the panel clears the code from the app. Restarting the organizer rotates the code and invalidates outstanding previews. Keep the code out of chat, logs and screenshots.
+4. Open **Organize files** in the sidebar. Enter the code and select **Connect**. Closing the panel, choosing **Disconnect** or leaving it idle for five minutes clears the code and previews in this tab. The browser also checks for expiration when the tab regains focus. Requests already submitted can finish. Restarting the organizer rotates the code and invalidates outstanding previews. Keep the code out of chat, logs and screenshots.
 
 ## Review a change
 

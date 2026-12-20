@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 import library
 import main
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 url = "/api/v1/library"
 headers = {"X-Aether": "local"}
 sample = {"name": "ideas.txt", "content": "one idea"}

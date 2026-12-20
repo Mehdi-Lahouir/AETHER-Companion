@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 import main
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1")
 url = "/api/v1/planner/"
 headers = {"X-Aether": "local"}
 goal = {"kind": "goal", "status": "todo", "title": "Plan a trip", "due": None, "priority": "high"}

@@ -20,7 +20,7 @@ def test_limits():
 
 
 def test_project_chat(monkeypatch):
-    client = TestClient(main.app)
+    client = TestClient(main.app, base_url="http://127.0.0.1")
     policy = main.Metrics(cpu=20, free_mb=5000, allowed=True, min_mb=200, max_cpu=95,
                           mode="eco", keep_seconds=0)
     monkeypatch.setattr(main, "metrics", AsyncMock(return_value=policy))

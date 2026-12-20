@@ -82,3 +82,9 @@ Docker Desktop on Windows can reject the no-replace rename flag. For unsupported
 The [maintenance overlay](../backup.md) runs only on demand, with no network, document mount or model access. The archive uses a version prefix, random salt and nonce, a scrypt-derived key and AES-GCM authentication. Only encrypted bytes are written to the backup directory. Creation refuses to replace an existing filename.
 
 The tool reads an allowlist of PostgreSQL tables in a repeatable-read transaction and reads SQLite actions separately. Recovery accepts only a fresh project with an empty database and journal volume. It uses bundled migrations and fixed COPY and INSERT statements. The archive contains no executable SQL. The journal and PostgreSQL cannot commit atomically together. Failed recovery targets stay isolated and must never be promoted.
+
+## 017 Local HTTP policy
+
+The app and organizer share a request policy that limits incoming bytes and omits submitted values from validation errors. The ASGI layer forwards response events individually so streaming and cancellation remain available. Host and origin checks narrow browser access. Programs on the same machine can still call the API. See [trust boundaries](../../SECURITY.md).
+
+The page policy allows Angular runtime compilation and injected styles while restricting external connections, frames and assets. Moving to ahead-of-time compilation would allow tightening those exceptions. The organizer clears an idle browser connection independently of the shorter server ticket lifetime.
