@@ -76,6 +76,35 @@ def test_french_fallback_requires_matching_subject_and_type():
         assert not differences(query, passages, [])
 
 
+def test_translated_claims_preserve_context_and_original_quotes():
+    cases = [
+        ("How much does Cedar delivery cost?", "Cedar delivery costs 185 euros.",
+         "Le prix de la livraison Cedar est de 125 euros."),
+        ("Combien pèse le colis Lilas ?", "The Lilas parcel weighs 12 g.",
+         "Le poids du colis Lilas est de 12 kg."),
+        ("When was the Atlas policy revised?", "The Atlas policy was revised on May 12, 2026.",
+         "La politique Atlas a été révisée le 18 mai 2026."),
+        ("What is the price of Elm delivery?", "The price of Elm delivery is 93 euros.",
+         "Elm delivery costs 127 euros."),
+    ]
+    for query, first, second in cases:
+        passages = {2: first, 4: second}
+        assert differences(query, passages, []) == list(passages.items())
+        assert differences(query, passages, [(4, second)]) == list(passages.items())
+        assert not differences(query, {2: first, 4: second.replace(" ", " extra ", 1)}, [(2, first)])
+
+
+def test_equivalent_dates_and_unrelated_events():
+    first = "The Atlas policy was revised on June 4, 2026."
+    for other in ["La politique Atlas a été révisée le 4 juin 2026.",
+                  "The Atlas policy was revised on 2026-06-04.",
+                  "The Atlas policy was published on June 8, 2026.",
+                  "La politique Atlas Pro a été révisée le 8 juin 2026."]:
+        assert not differences("When?", {1: first, 2: other}, [(1, first)])
+    second = "La politique Atlas a été révisée le 4 juin 2025."
+    assert differences("When?", {1: first, 2: second}, [(1, first)]) == [(1, first), (2, second)]
+
+
 def test_resource_gate(monkeypatch):
     infer = AsyncMock()
     monkeypatch.setattr(main, "document_inference", infer)

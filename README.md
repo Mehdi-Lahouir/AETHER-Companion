@@ -104,6 +104,8 @@ Filter by format or modification date. **Organize preview** groups the selection
 
 When two similarly worded passages give different prices, dates or weights, look for **Possible conflict**. Open both citations to check their context. The same [comparison checks](docs/file-search.md#possible-conflicts) apply to temporary files and research.
 
+For example, AETHER can compare “Cedar delivery costs 185 euros” with “La livraison Cedar coûte 125 euros” and show both original passages. It recognizes selected English and French phrases for delivery prices, package weights and policy revision dates.
+
 The library stores up to 100 snapshots. AETHER prepares searchable terms when saving each passage. Existing snapshots are updated automatically on first startup after the upgrade. See the [full-library benchmark](docs/library-evaluation.md#at-the-100-snapshot-limit) for measurements and limitations.
 
 Open **Find files → Document library → Add document**. Review the extracted text, optionally enable local embeddings, then choose **Save snapshot**. Search saved passages after a reload or choose **Ask library** for answers with expandable citations. Search all saved documents or select one by name.

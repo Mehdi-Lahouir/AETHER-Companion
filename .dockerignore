@@ -29,6 +29,7 @@
 **/library-evaluations
 **/library-benchmarks
 **/document-answer-evaluations
+**/library-comparisons
 **/library-backups
 **/research-samples
 **/research-traces

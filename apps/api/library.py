@@ -96,6 +96,8 @@ EQUIVALENTS = [
         "ticket billet", "passport passeport", "bike bicycle velo", "repair reparation",
         "payslip paie", "receipt recu", "contract contrat", "insurance assurance",
         "rent loyer", "quote devis", "delivery livraison", "price prix", "cost cout",
+        "package parcel colis", "weight poids", "weigh weighs pese", "policy politique",
+        "revised revisee",
     )
 ]
 ALIASES = {word: group for group in EQUIVALENTS for word in group}

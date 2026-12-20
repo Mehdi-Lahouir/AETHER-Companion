@@ -41,6 +41,15 @@ Get-Content -Raw -Encoding utf8 tests/library_scale.py | docker compose exec -T 
 
 ## Live observations
 
+The [bilingual comparison test](../tests/library_comparisons_live.py) searches ten synthetic snapshots in temporary tables and passes up to four retrieved excerpts per question to the local answer endpoint. It checks the original quote and source number for each warning. Four cases contain disagreements and one checks that equivalent English and French dates do not trigger a warning.
+
+The baseline at `45e9ffd` passed only the equivalent-date check. With the new phrase rules all five cases passed. This measures the combined search, local model and deterministic comparison process on specific examples. The equivalent-date case tests absence of a false warning only.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 tests/library_comparisons_live.py | docker compose exec -T app python -B -
+```
+
 The [conflict check](../tests/document_conflicts_live.py) submits four pairs of similarly worded synthetic statements directly to the answer endpoint. It repeats both French questions. The original model output showed both prices for Cedar but only one reopening date, and it skipped both Nantes fare questions. With the comparison check enabled, all six requests displayed both original sentences with their source numbers and a possible-conflict warning. These checks cover four specific examples and include deterministic fallback results.
 
 ```powershell
