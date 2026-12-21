@@ -22,7 +22,9 @@ Before creating an archive, measure the current serialized data with the app dat
 docker compose -f compose.yaml -f compose.backup.yaml run --build --rm backup size
 ```
 
-This reads the database and organizer journal and reports their combined size. It writes no archive and needs no passphrase. Leave room for later changes and encryption overhead. Only a separate restore drill verifies recovery. The [full-library check](../tests/backup_scale.py) restores 100 synthetic documents with 6,700 linked passages and 1,024-dimensional vectors, then compares every restored row with the original. Other workloads can exceed the limit.
+This reads the database and organizer journal and reports their combined size. It writes no archive and needs no passphrase. The limit applies to serialized data. The encrypted file also needs space for its inventory and encryption overhead. Leave room for later changes. Only a separate restore drill verifies recovery.
+
+The [Docker recovery test](../tests/backup_scale.py) checks both sides of the limit. At 134,217,729 bytes, creation must stop without writing an archive. At exactly 134,217,728 bytes, the test creates, verifies and restores the archive, then compares 256 chats, 16,384 messages and 6,700 passages linked to 100 synthetic documents. The comparison includes 1,024-dimensional vectors and regenerated search terms. An archive of this size can hold different numbers of records depending on their contents.
 
 1. Use the same Compose project that owns the data. The commands below assume the default name `aether-companion`. If you normally use `-p`, use that same name on the backup commands.
 2. Start the regular stack if necessary. Finish edits and pause organizer activity until the backup finishes. PostgreSQL uses a consistent transaction. SQLite is read separately, so simultaneous changes may span different moments.
@@ -40,7 +42,7 @@ Version 1 uses scrypt and AES-256-GCM through Python's cryptography library. The
 
 ## Restore to a new project
 
-Version 1 accepts archive layout `007_item_activity` and up to 128 MiB of serialized table and journal data. Earlier tools with a 64 MiB limit cannot read larger archives. Database revision `008_library_terms` retains this layout. PostgreSQL regenerates search terms from the stored excerpts during restore. Rebuild the maintenance image after updating the app. For incompatible layouts, restore with the matching release first and follow its upgrade path.
+Version 1 accepts archive layout `007_item_activity` and up to 128 MiB of serialized table and journal data. Earlier tools with a 64 MiB limit cannot read larger archives. Database revision `009_recovery_receipt` retains this layout. PostgreSQL regenerates search terms from the stored excerpts during restore. Rebuild the maintenance image after updating the app. For incompatible layouts, restore with the matching release first and follow its upgrade path.
 
 Place the verified file in `backups/`. Choose a fresh name beginning with `aether-restore-`. Use the same name throughout this example. **Start only the new database before importing.** Starting the app initializes the tables and makes the target ineligible for restore.
 
@@ -52,6 +54,10 @@ docker compose -p aether-restore-drill -f compose.yaml -f compose.backup.yaml ru
 The recovery service mounts the archive directory read-only. It authenticates the file, checks the schema and rejects a populated target database or journal volume. It creates tables from bundled migrations, imports records in dependency order, checks row counts and resets the message ID sequence. Only continue after `restore successful`. Compare its counts with the verification output.
 
 ## Inspect the restored app and switch back
+
+Open **Data & privacy → Recovery on this installation** in the recovered app. The timestamp appears in your browser’s local time. It records an authenticated import whose row counts passed and whose transactions committed. Check the actual data separately. Original documents and model files remain outside this check.
+
+Only the destination database keeps this timestamp. It contains no archive name, path or passphrase and is excluded from subsequent backups. Archive verification alone, a failed import and a drill in a different project leave this database unchanged. Older restores have no receipt. If the panel reports an unavailable status, check the database and reopen the panel.
 
 The restored database can coexist with the original. The web apps share port 5781. To inspect the recovered app, first stop the original stack with its usual Compose configuration. The following example assumes the original uses the default project and the usual overlays from your environment.
 

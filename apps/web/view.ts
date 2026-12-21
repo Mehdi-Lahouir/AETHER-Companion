@@ -13,7 +13,7 @@ export const template = `
     <button class="new" title="New chat" (click)="newChat()" [disabled]="locked">
       <ae-icon name="plus"/>New chat <kbd>Alt N</kbd>
     </button>
-    <memory-center (changed)="clearRecall()"/>
+    <memory-center #memories (changed)="clearRecall()"/>
     <button class="memory-link" (click)="workspace.open()"><ae-icon name="plan"/>Workspace</button>
     <button class="memory-link" (click)="finder.open()"><ae-icon name="folder"/>Find files
       @if (finder.docs.length) { <small>{{finder.docs.length}}</small> }
@@ -47,7 +47,7 @@ export const template = `
           <span>Free RAM <b>{{(s.metrics.free_mb/1024).toFixed(1)}} GiB</b></span>
         }
       </button>
-      <div class="privacy"><ae-icon name="lock"/>{{current.temporary ? 'Temporary chat' : 'Local history'}}</div>
+      <button class="privacy" (click)="showPrivacy(dataPanel)"><ae-icon name="lock"/>Data &amp; privacy</button>
     </div>
   </nav>
   <main>
@@ -171,8 +171,49 @@ export const template = `
     <small>Moves and renames require a connected organizer, a preview and approval. Use /chat to send a phrase as a regular message.</small>
   </dialog>
   <file-organizer #organizer (browse)="finder.open()"/>
+  <dialog #dataPanel class="data-panel" aria-label="Data and privacy">
+    <div class="title">Data &amp; privacy<button class="icon" title="Close privacy" (click)="dataPanel.close()"><ae-icon name="close"/></button></div>
+    @if (dataPanel.open) {
+      <p class="trust">Use AETHER on a trusted computer. There is no login. Anyone with local API access can read or change saved records. AETHER does not encrypt live data or JSON downloads.</p>
+      <section>
+        <h3>This browser tab</h3>
+        <p>{{current.temporary ? 'Temporary chat · Reload to discard messages.' : 'Local history · Completed chats are saved in Docker.'}} Drafts and finder selections clear on reload. Temporary chat still allows separate saves and file actions.</p>
+        <div class="actions">
+          <span role="status">{{finder.docs.length}} {{finder.sample?'sample ':''}}files selected</span>
+          @if (finder.docs.length) { <button (click)="finder.clear()">Clear selection</button> }
+        </div>
+        <p>Daily reminders use browser storage. Turn off Daily reminder and save to remove the schedule.</p>
+        <button (click)="dataPanel.close();daily.open()">Manage reminders</button>
+      </section>
+      <section>
+        <h3>Saved in Docker · history database</h3>
+        <p>Delete chat removes messages and linked memories. In Memory, reject suggestions or delete notes and their versions. Expiration stops recall.</p>
+        <p>In Workspace, edit a project to delete it with its items and journal. In Document library, remove a snapshot to delete its saved text and embeddings. Originals and quotes in earlier chats remain.</p>
+        <div class="actions">
+          <button (click)="dataPanel.close();sidebar=true;memories.open()">Manage memory</button>
+          <button (click)="dataPanel.close();workspace.open()">Manage projects</button>
+          <button (click)="dataPanel.close();finder.library.open()">Manage snapshots</button>
+        </div>
+      </section>
+      <section>
+        <h3>Organizer access and activity</h3>
+        <p>Disconnect session clears the browser code. To remove the Docker mount, follow the instructions in the enabled organizer. A separate organizer-history volume keeps paths and action receipts for recovery. There is no in-app journal deletion.</p>
+        <button (click)="dataPanel.close();organizer.open()">Review organizer access</button>
+      </section>
+      <section>
+        <h3>Recovery on this installation</h3>
+        <p role="status">{{recovery}}</p>
+        <small>Only completed imports with row counts checked appear here. Earlier versions, archive checks and drills in other Docker projects leave no record here.</small>
+      </section>
+      <section>
+        <h3>Copies outside the app</h3>
+        <p>Reload other tabs to clear stale results. Delete downloaded JSON files and file plans separately. Encrypted backups can restore deleted records. Keep a verified recovery copy before removing old archives.</p>
+      </section>
+    }
+  </dialog>
   <dialog #system>
     <div class="title">System status<button class="icon" title="Close" (click)="system.close()"><ae-icon name="close"/></button></div>
+    <button (click)="system.close();showPrivacy(dataPanel)"><ae-icon name="lock"/>Data &amp; privacy</button>
     @if (status; as s) {
       <label class="routing">Chat routing
         <select aria-label="Chat routing" [disabled]="locked" [value]="preference" (change)="preference=$any($event.target).value">

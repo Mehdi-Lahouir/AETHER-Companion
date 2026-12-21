@@ -1,8 +1,10 @@
-from unittest.mock import AsyncMock
+from datetime import UTC, datetime
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
 
+import history
 import main
 import service
 from http_policy import MIB
@@ -10,6 +12,18 @@ from http_policy import MIB
 origin = "http://127.0.0.1:5781"
 client = TestClient(main.app, base_url=origin)
 local = {"X-Aether": "local"}
+
+
+def test_recovery_status_is_local_and_uncached(monkeypatch):
+    db = Mock()
+    monkeypatch.setitem(main.app.dependency_overrides, history.transaction, lambda: db)
+    path = "/api/v1/recovery/status"
+    assert client.get(path, headers={"X-Aether": "wrong"}).status_code == 403
+    for stamp in (None, datetime(2026, 1, 2, tzinfo=UTC)):
+        db.execute.return_value.scalar_one_or_none.return_value = stamp
+        response = client.get(path, headers=local)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"restored_at": stamp.isoformat() if stamp else None}
 
 
 def test_browser_policy():

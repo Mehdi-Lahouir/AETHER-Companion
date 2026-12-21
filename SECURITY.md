@@ -21,7 +21,7 @@ Include the affected commit, operating system, Docker version, enabled overlays,
 
 ## If access needs to stop
 
-1. Close the organizer or choose **Disconnect** to clear the browser code and previews. After five minutes without interaction the panel also disconnects. Pending requests can finish.
+1. Close the organizer or choose **Disconnect session** to clear the browser code and previews. After five minutes without interaction the panel also disconnects. Pending requests can finish.
 2. Restart the organizer to rotate its code and invalidate service-side tickets. To revoke folder access, follow [disconnecting the organizer](docs/organizer.md#access-and-disconnection). Browser disconnect alone leaves the Docker mount connected.
 3. For an unexpected change, pause other writers and inspect both paths and **Recent activity**. Preserve the journal. Avoid replaying an uncertain action.
 4. To stop the local app, use `docker compose stop`. Keep volumes intact. Follow [backup and recovery](docs/backup.md) to inspect a separate copy.

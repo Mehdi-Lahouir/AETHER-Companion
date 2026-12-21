@@ -8,6 +8,10 @@ Use `application/json` for JSON bodies. The chat limit is 4 MiB, organizer reque
 
 The generated schema is available at `/openapi.json`. The two built-in interactive documentation pages are disabled to avoid third-party assets. See the [security policy](../SECURITY.md).
 
+## Recovery status
+
+`GET /api/v1/recovery/status` uses the local client header and returns a non-cacheable JSON object with one field, `restored_at`. An ISO 8601 timestamp with an offset identifies the successful import into this database. A null value means no receipt exists here, including installations restored before receipt tracking. Database access errors return HTTP 503. The endpoint does not read archives or the organizer volume.
+
 ## File search
 
 POST `/api/v1/skills/file-search/rank` requires `X-Aether: local`. Supply a nonblank query of up to 300 characters and an array named `excerpts` containing 1–12 nonblank strings of up to 900 characters each. Unknown fields are rejected. The response has a `scores` array of cosine similarities in input order. The endpoint accepts text only. It never opens a file or writes a history or memory record. Expect 409 for model contention, 503 for resource pressure or unavailable embeddings and 422 for invalid inputs.

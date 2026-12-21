@@ -14,6 +14,7 @@
 **/*.key
 **/*.pem
 **/node_modules
+**/playwright/.auth
 **/dist
 **/__pycache__
 **/target

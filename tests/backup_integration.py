@@ -24,6 +24,8 @@ with psycopg.connect(source) as conn:
 sample = create_engine("postgresql+psycopg://nobody@/companion?host=/source")
 with patch.object(history, "engine", sample):
     history.migrate()
+    with sample.connect() as db:
+        assert history.recovery_status(db) == {"restored_at": None}
 sample.dispose()
 with patch.object(a, "DSN", source):
     fresh, sections = a.decode(a.snapshot())
@@ -72,12 +74,12 @@ with patch.object(a, "DSN", source), patch.object(a, "JOURNAL", journal):
     with patch.object(a, "LIMIT", 10):
         rejects(a.snapshot)
     # Create an archive from an actual 007 database and verify the upgraded
-    # source emits identical passage data before importing into a fresh 008.
+    # source emits identical passage data before importing into the current schema.
     config = Config()
     config.set_main_option("script_location", "migrations")
     with patch.object(history, "engine", sample):
         command.downgrade(config, "007_item_activity")
-        with patch.object(a, "DB_REVISION", "007_item_activity"):
+        with patch.object(a, "DB_REVISION", "007_item_activity"), patch.object(a, "LOCAL_TABLES", set()):
             meta = a.create(path, secret)
         history.migrate()
     sample.dispose()
@@ -103,6 +105,12 @@ with patch.object(a, "SCHEMA", "future"):
     rejects(lambda: a.read(path, secret))
 verified, parts = a.read(path, secret)
 assert verified == meta
+payload = a.unseal(data, secret)
+rejects(lambda: a.decode(b"{}"))
+rejects(lambda: a.decode(payload[:-1]))
+rejects(lambda: a.decode(payload + b"x"))
+with patch.object(a, "LIMIT", sum(meta["sizes"].values()) - 1):
+    rejects(lambda: a.decode(payload))
 assert verified["schema"] == "007_item_activity"
 assert len(parts["library_passages"].split(b"\t")) == 4
 with patch.dict(os.environ, RECOVERY_PROJECT="aether-companion"):
@@ -116,10 +124,17 @@ if os.getenv("TEST_ROLLBACK") == "1":
         for table in a.TABLES:
             assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (int(table == "memory_settings"),)
         assert conn.execute("SELECT policy FROM memory_settings").fetchone() == ("strict",)
+        assert conn.execute("SELECT count(*) FROM recovery_receipt").fetchone() == (0,)
     assert not a.JOURNAL.exists()
     print("Journal write failure rolled back imported PostgreSQL rows.")
     raise SystemExit(0)
 a.restore(meta, parts)
+with history.engine.connect() as db:
+    receipt = history.recovery_status(db)
+    assert receipt["restored_at"]
+assert "recovery_receipt" not in a.decode(a.snapshot())[1]
+with sample.connect() as db:
+    assert history.recovery_status(db) == {"restored_at": None}
 with psycopg.connect(a.DSN) as conn:
     for table in a.TABLES:
         assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (1,)
@@ -144,3 +159,5 @@ with patch.object(a, "JOURNAL", Path("/tmp/empty-test/actions.sqlite3")):
     a.JOURNAL.parent.mkdir()
     rejects(lambda: a.restore(meta, parts))
 print("Encrypted backup and isolated restore passed across both databases and the organizer journal.")
+with history.engine.connect() as db:
+    assert history.recovery_status(db) == receipt

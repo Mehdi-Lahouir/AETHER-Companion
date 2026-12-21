@@ -11,6 +11,54 @@ async function submitLocal(page,text,label) {
   assert.equal(await input.inputValue(),'');
 }
 
+async function dataPrivacyTest(browser,width){
+  const page=await browser.newPage({viewport:{width,height:800}});
+  page.setDefaultTimeout(7500);
+  const errors=[],writes=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url())});
+  try{
+    await page.goto('http://127.0.0.1:8000');
+    await page.getByLabel('Temporary chat').check();
+    await submitLocal(page,'/report','Open read-only folder report');
+    await page.getByText('Try sample files',{exact:true}).click();
+    await page.getByTitle('Close file finder').click();
+    await page.getByTitle('System status').click();
+    await page.getByRole('dialog').getByRole('button',{name:'Data & privacy'}).click();
+    const panel=page.getByRole('dialog',{name:'Data and privacy'});
+    await panel.getByText(/Temporary chat · Reload/).waitFor();
+    await panel.getByText('2 sample files selected').waitFor();
+    const recovery='**/api/v1/recovery/status';
+    await panel.getByText(/No successful restore recorded/).waitFor();
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth));
+    assert.doesNotMatch(await panel.innerText(),/notes\.txt/);
+    await panel.getByText('Clear selection').click();
+    await panel.getByText('0 files selected').waitFor();
+    await panel.getByText('Manage memory').click();
+    await page.getByTitle('Close memory').click();
+    await page.route(recovery,r=>r.fulfill({json:{restored_at:'2026-03-08T10:00:00+00:00'}}),{times:1});
+    const enter=()=>page.getByRole('navigation').getByRole('button',{name:'Data & privacy'}).click();
+    await enter();
+    await panel.getByText(/Last successful restore.*2026/).waitFor();
+    await panel.getByText('Manage snapshots').click();
+    await page.getByRole('dialog',{name:'Document library'}).getByText(/There is no login/).waitFor();
+    await page.getByTitle('Close library').click();
+    await page.route(recovery,r=>r.fulfill({status:503}),{times:1});
+    await enter();
+    await panel.getByText(/Restore status unavailable/).waitFor();
+    await panel.getByText('Manage projects').click();
+    await page.getByTitle('Close workspace').click();
+    await enter();
+    await panel.getByText('Manage reminders').click();
+    await page.getByRole('dialog',{name:'Daily briefing'}).getByText('Close',{exact:true}).click();
+    await enter();
+    await panel.getByText('Review organizer access').click();
+    await page.getByTitle('Close organizer').click();
+    assert.deepEqual(errors,[]);
+    assert.deepEqual(writes,[]);
+  }finally{await page.close()}
+}
+
 async function organizerPrivacyTest(browser){
   const page=await browser.newPage({viewport:{width:390,height:844}});
   page.setDefaultTimeout(7500);
@@ -772,6 +820,7 @@ async function fileSearch(page) {
     await briefingTest(browser);
     await organizerPrivacyTest(browser);
     for (const width of [1440,420,390]) {
+      await dataPrivacyTest(browser,width);
       const page = await browser.newPage({viewport:{width,height:900}});
       page.setDefaultTimeout(9000);
       const errors = [];

@@ -40,6 +40,15 @@ def transaction() -> Iterator[Connection]:
 
 
 DB = Annotated[Connection, Depends(transaction, scope="function")]
+recovery_router = APIRouter(prefix="/api/v1/recovery", dependencies=[Depends(local)])
+
+
+@recovery_router.get("/status")
+def recovery_status(db: DB) -> dict[str, str | None]:
+    stamp = db.execute(text("SELECT restored_at FROM recovery_receipt")).scalar_one_or_none()
+    return {"restored_at": stamp.isoformat() if stamp else None}
+
+
 router = APIRouter(prefix="/api/v1/conversations", dependencies=[Depends(local)])
 
 

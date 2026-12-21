@@ -220,6 +220,30 @@ class Companion implements OnDestroy {
     void this.send(true);
   }
   status?: Status;
+  recovery='';
+  private recoveryRequest=0;
+  async showPrivacy(panel:HTMLDialogElement) {
+    const request=++this.recoveryRequest;
+    this.recovery='Checking restore history…';
+    panel.showModal();
+    try {
+      const response=await fetch('/api/v1/recovery/status',{
+        headers:{'X-Aether':'local'},cache:'no-store',signal:AbortSignal.timeout(8000)
+      });
+      if(!response.ok) throw Error();
+      const {restored_at}=await response.json();
+      if(request!==this.recoveryRequest) return;
+      if(restored_at===null) this.recovery='No successful restore recorded for this database.';
+      else if(typeof restored_at==='string' && Number.isFinite(Date.parse(restored_at))) {
+        this.recovery='Last successful restore · '+new Date(restored_at).toLocaleString(undefined,{
+          dateStyle:'medium',timeStyle:'long'
+        });
+      } else throw Error();
+    } catch {
+      if(request===this.recoveryRequest) this.recovery='Restore status unavailable. Reopen this panel to retry.';
+    }
+    this.change.markForCheck();
+  }
   error = '';
   running = false;
   progress = '';

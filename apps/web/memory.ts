@@ -19,7 +19,7 @@ type Overview = {policy:string; encoder:string; items:Memory[]};
     </button>
     <dialog #panel aria-label="Memory" class="memory-panel" (close)="reset()">
       <div class="title">Memory<button class="icon" title="Close memory" (click)="panel.close()"><ae-icon name="close"/></button></div>
-      <p>Approved notes can inform future chats. Temporary and project-linked chats skip memory.</p>
+      <p>Approved notes can inform future chats. Temporary and project-linked chats skip memory. Notes and suggestions are shared locally. JSON exports include versions and are unencrypted.</p>
       @if (error) { <div role="alert">{{error}}</div> }
       <fieldset [disabled]="busy">
         <label class="policy">Capture policy

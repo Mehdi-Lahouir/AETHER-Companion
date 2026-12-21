@@ -8,7 +8,7 @@ private/
 *.pfx
 *.p12
 /secrets/
-/backups/
+backups/
 *.aetherbak
 *.aetherbak.partial
 /exports/
@@ -81,6 +81,7 @@ coverage/
 htmlcov/
 target/
 playwright-report/
+**/playwright/.auth/
 blob-report/
 *.har
 security-reports/

@@ -260,6 +260,10 @@ Keep the passphrase separately. The current tool accepts up to 128 MiB of serial
 
 ## Privacy
 
+**Data & privacy → Recovery on this installation** shows the last successful import into the current database, when recorded. [Check the restored data](docs/backup.md#inspect-the-restored-app-and-switch-back) before relying on it.
+
+Open **Data & privacy** in the sidebar or under **System status** to check the current chat mode, clear the finder selection and manage saved data. The panel shows counts without listing filenames. It also explains which copies remain after deletion. Use this preview on a trusted computer. There is no user login.
+
 | Data | Where it goes |
 | --- | --- |
 | Messages and drafts | The browser sends recent context to local Ollama. After a successful reply it saves the prompt, answer and mode together in PostgreSQL unless the chat is temporary. Drafts and temporary chats disappear on reload. |

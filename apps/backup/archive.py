@@ -21,9 +21,10 @@ import history
 from service import initialize_journal
 
 MAGIC = b"AETHERBK\x01"
-# COPY skips generated columns. Revision 008 keeps the 007 archive layout.
+# Generated columns and the destination's restore receipt stay outside the archive.
 SCHEMA = "007_item_activity"
-DB_REVISION = "008_library_terms"
+DB_REVISION = "009_recovery_receipt"
+LOCAL_TABLES = {"recovery_receipt"}
 LIMIT = 128 * 1024 * 1024
 TABLES = ("conversations", "messages", "memory_settings", "memories", "memory_versions",
           "library_documents", "library_passages", "projects", "work_items", "project_entries", "chat_projects")
@@ -53,7 +54,7 @@ def unseal(data, secret):
     pos = len(MAGIC)
     salt, nonce = data[pos:pos+16], data[pos+16:pos+28]
     try:
-        return cipher(secret, salt).decrypt(nonce, data[pos+28:], MAGIC)
+        return cipher(secret, salt).decrypt(nonce, memoryview(data)[pos+28:], MAGIC)
     except InvalidTag:
         raise Problem("Incorrect passphrase or damaged backup.") from None
 
@@ -64,7 +65,7 @@ def tables(conn):
 
 
 def check_schema(conn):
-    if tables(conn) != set(TABLES) | {"alembic_version"} or conn.execute(
+    if tables(conn) != set(TABLES) | LOCAL_TABLES | {"alembic_version"} or conn.execute(
             "SELECT version_num FROM alembic_version").fetchall() != [(DB_REVISION,)]:
         raise Problem("Unexpected database schema. Use the matching AETHER release.")
 
@@ -117,23 +118,26 @@ def snapshot(*, measure=False):
 
 
 def decode(payload):
-    header, sep, body = payload.partition(b"\n")
-    meta = json.loads(header)
+    # Keep offsets in the original buffer instead of copying the entire body.
+    start = payload.find(b"\n") + 1
+    if not start or len(payload) - start > LIMIT:
+        raise Problem("Archive length mismatch.")
+    meta = json.loads(payload[:start])
     names = (*TABLES, "journal")
-    if not sep or meta["schema"] != SCHEMA or set(meta["sizes"]) != set(names) or set(meta["counts"]) != set(names):
+    if meta["schema"] != SCHEMA or set(meta["sizes"]) != set(names) or set(meta["counts"]) != set(names):
         raise Problem("Incompatible snapshot schema or inventory.")
     parts = {}
-    offset = 0
+    offset = start
     for name in names:
         size = meta["sizes"][name]
         if type(size) is not int or size < 0:
             raise Problem("Invalid section size.")
-        part = body[offset:offset+size]
+        part = payload[offset:offset+size]
         if len(part) != size or part.count(b"\n") != meta["counts"][name]:
             raise Problem("Section count mismatch.")
         parts[name] = part
         offset += size
-    if offset != len(body) or offset > LIMIT:
+    if offset != len(payload):
         raise Problem("Archive length mismatch.")
     return meta, parts
 
@@ -172,7 +176,9 @@ def read(path, secret):
         data = file.read(LIMIT + 8192)
     if len(data) >= LIMIT + 8192:
         raise Problem("Archive too large.")
-    return decode(unseal(data, secret))
+    payload = unseal(data, secret)
+    del data
+    return decode(payload)
 
 
 def restore(meta, parts):
@@ -208,6 +214,8 @@ def restore(meta, parts):
                                (json.loads(row) for row in parts["journal"].splitlines()))
                 if db.execute("SELECT count(*) FROM actions").fetchone()[0] != meta["counts"]["journal"]:
                     raise Problem("Restored journal count mismatch.")
+        # The journal has committed. Publish the receipt together with the imported rows.
+        conn.execute("INSERT INTO recovery_receipt DEFAULT VALUES")
     # Both stores are isolated. Only announce success after both commits.
 
 

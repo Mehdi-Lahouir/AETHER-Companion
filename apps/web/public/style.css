@@ -48,7 +48,14 @@ h2{font-size:11px;letter-spacing:1.55px;color:var(--muted);text-transform:upperc
 .monitor small,.mode{background:var(--wash);color:var(--accent);padding:3px 8px;border-radius:7px;text-transform:capitalize}
 .track{height:3px;background:var(--edge);border-radius:4px;margin-top:6px}
 .track div{height:100%;background:var(--accent);transition:width .4s}
-.privacy{justify-content:center;font-size:12px;color:var(--muted);padding-top:18px}
+.privacy{justify-content:center;width:100%;font-size:13px;color:var(--muted);margin-top:8px}
+.data-panel{width:min(94%,600px);max-height:88dvh;overscroll-behavior:contain}
+.data-panel .trust{background:var(--wash);color:var(--text);border-radius:12px;padding:12px}
+.data-panel section{border-top:1px solid var(--edge);padding:14px 0}
+.data-panel h3{margin:0;font-size:15px}
+.data-panel p{display:block;line-height:1.55;font-size:14px;margin:10px 0}
+.data-panel .actions{flex-wrap:wrap;gap:6px}
+.data-panel section button{background:var(--soft);color:var(--accent);font-size:13px}
 .privacy ae-icon,.mode ae-icon,.model ae-icon:last-child{transform:scale(.85)}
 main{display:flex;flex-direction:column;flex:1;min-width:0;background:radial-gradient(ellipse at 50% 36%,var(--glow),transparent 58%)}
 header{padding:0 30px;gap:5px}

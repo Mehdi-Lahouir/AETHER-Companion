@@ -21,7 +21,7 @@ import evidence
 import library
 import routing
 import workspace
-from history import Mode, load_context, local, router
+from history import Mode, load_context, local, recovery_router, router
 from http_policy import HttpPolicy, validation_error
 from memory import DIRECTIVE, embed, fold, recall
 from memory import router as memory_router
@@ -30,6 +30,7 @@ from project_context import Selection
 app = FastAPI(docs_url=None, redoc_url=None)
 app.add_exception_handler(RequestValidationError, validation_error)
 app.include_router(router)
+app.include_router(recovery_router)
 app.include_router(memory_router)
 app.include_router(library.router)
 app.include_router(workspace.router)
