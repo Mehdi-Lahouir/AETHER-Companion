@@ -4,9 +4,10 @@ type Request =
   | {kind:'briefing';label:string}
   | {kind:'workspace';label:string;today:boolean;planner?:boolean;review?:boolean}
   | {kind:'find';label:string;query:string}
+  | {kind:'report';label:string;choose:boolean}
   | {kind:'library';label:string;query:string;ask:boolean}
   | {kind:'research';label:string;query:string}
-  | {kind:'preview';label:string;group:'year'|'format'}
+  | {kind:'preview';label:string;group:'year'|'format';choose?:boolean}
   | {kind:'organizer';label:string;draft?:MoveDraft}
   | {kind:'invalid';label:string};
 
@@ -37,7 +38,11 @@ function draftMove(verb:string,args:string):Request {
 }
 
 export function localRequest(input:string):Request|undefined {
-  const value=input.trim().replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  const value=input.trim().replace(/^aether[ ,]+/i,'').replace(/^(?:(?:can|could|would) you\s+)?(?:please\s+)?/i,'');
+  if(/^(?:organi[sz]e|range|trie) (?:my |mes |les |le )?(?:dossier )?(?:downloads(?: folder)?|téléchargements)[.?]?$/iu.test(value))
+    return {kind:'preview',label:'Choose files for a read-only preview',group:'format',choose:true};
+  const report=value.match(/^(?:\/(?:report|duplicates)|(?:show(?: me)?|find|list) (?:my |the |a )?(?:folder report|duplicates|duplicate files|largest files)|(?:montre(?:-moi)?|trouve|liste) (?:mes |les |le )?(?:doublons|fichiers en double|plus gros fichiers|rapport du dossier))(?:(?: in | dans )(.+?))?[.?]?$/iu);
+  if(report) return {kind:'report',label:'Open read-only folder report',choose:!!report[1]};
   if(/^(?:\/briefing|(?:show me |give me )?my daily briefing)[.?]?$/i.test(value))
     return {kind:'briefing',label:'Open daily briefing'};
   if(/^(?:\/review|review my projects|what needs my attention)[.?]?$/i.test(value))
@@ -65,7 +70,8 @@ export function localRequest(input:string):Request|undefined {
   if(plan) return {kind:'preview',label:'Preview organization',group:plan[1].toLowerCase()==='year'?'year':'format'};
   if(/^\/organize\s/i.test(value)) return {kind:'invalid',label:'Use /organize by year or /organize by type'};
 
-  const finder=value.match(/^(?:\/find|(?:find|search) (?:me )?(?:my |the |a )?(?:files?|documents?)(?: (?:about|for|containing))?)(?:\s+([\s\S]*))?$/i);
+  const finder=value.match(/^(?:\/find|(?:find|search) (?:me )?(?:my |the |a )?(?:files?|documents?)(?: (?:about|for|containing))?)(?:\s+([\s\S]*))?$/i)
+    ?? value.match(/^(?:find|locate|retrouve|cherche|trouve)(?:-moi)?\s+([^\r\n]*\b(?:invoices?|quotes?|receipts?|contracts?|factures?|devis|contrats?|fichiers?|documents?|reçus?)\b[^\r\n]*)$/iu);
   const library=value.match(/^(\/(?:ask|library)|(?:ask|search) (?:my |the )?(?:document )?library)(?:\s*:\s*|\s+|$)([\s\S]*)$/i);
   if(!finder && !library) return;
   let query=(finder?finder[1]||'':library![2]).trim();

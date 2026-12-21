@@ -130,6 +130,20 @@ plans: dict[str, Plan] = {}
 batches: dict[str, tuple[Plan, ...]] = {}
 
 
+@dataclass(frozen=True)
+class Recovery:
+    action: int
+    root: str
+    src: str
+    dst: str
+    identity: str
+    undo: int | None
+    completed: bool
+
+
+recoveries: dict[str, tuple[Recovery, float]] = {}
+
+
 class Preview(BaseModel):
     model_config = ConfigDict(extra="forbid")
     src: str
@@ -143,12 +157,17 @@ class Batch(BaseModel):
 
 class Undo(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    id: int = Field(strict=True, gt=0)
+    id: int = Field(strict=True, gt=0, le=2**63-1)
 
 
 class Approve(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ticket: str = Field(min_length=32, max_length=32)
+
+
+class ReceiptPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    before: int | None = Field(default=None, strict=True, gt=0, le=2**63-1)
 
 
 def check_target(root: int, folder: str, name: str) -> str | None:
@@ -198,6 +217,77 @@ def health() -> dict[str, bool]:
     return {"ready": True}
 
 
+def observed(root: int, path: str, expected: str) -> str:
+    try:
+        folder, name = parts(path)
+        with directory(root, folder) as parent:
+            info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+            if not stat.S_ISREG(info.st_mode):
+                return "Not a regular file"
+            if identity(parent, name, info.st_nlink) != expected:
+                return "Different metadata"
+            return "Matching metadata · multiple links" if info.st_nlink > 1 else "Matching metadata"
+    except FileNotFoundError:
+        return "Missing"
+    except (OSError, HTTPException):
+        return "Unable to inspect"
+
+
+def recovery_state(root: int, db: sqlite3.Connection, action: int) -> Recovery:
+    row = db.execute("SELECT * FROM actions WHERE id=? AND root=? AND status='pending'",
+                     (action, root_id(root))).fetchone()
+    if row is None:
+        raise HTTPException(409, "Pending record unavailable. Refresh recent activity.")
+    if row["reverse_of"] is not None and not db.execute("""
+            SELECT 1 FROM actions WHERE id=? AND root=? AND src=? AND dst=? AND identity=?
+            AND reverse_of IS NULL AND status='done'""",
+            (row["reverse_of"], row["root"], row["dst"], row["src"], row["identity"])).fetchone():
+        raise HTTPException(409, "Original move does not match. Inspect both paths manually.")
+    states = tuple(observed(root, row[k], row["identity"]) for k in ("src", "dst"))
+    completed = states == ("Missing", "Matching metadata")
+    if not completed and states != ("Matching metadata", "Missing"):
+        raise HTTPException(409, "Cannot confirm a single matching file. Inspect both paths manually.")
+    return Recovery(action, row["root"], row["src"], row["dst"], row["identity"],
+                    row["reverse_of"], completed)
+
+
+@app.post("/recovery-preview")
+def preview_recovery(body: Undo, access: Access) -> dict[str, object]:
+    with workspace() as (root, db):
+        state = recovery_state(root, db, body.id)
+        ticket = secrets.token_hex(16)
+        if len(recoveries) >= 32:
+            recoveries.pop(next(iter(recoveries)))
+        recoveries[ticket] = (state, time.monotonic()+120)
+        return {"ticket": ticket, "id": state.action, "src": state.src, "dst": state.dst,
+                "completed": state.completed, "undo": state.undo is not None}
+
+
+@app.post("/resolve")
+def resolve(body: Approve, access: Access) -> dict[str, bool]:
+    with workspace() as (root, db):
+        review = recoveries.pop(body.ticket, None)
+        if not review or review[1] <= time.monotonic():
+            raise HTTPException(409, "Recovery preview expired. Review again.")
+        state = review[0]
+        db.execute("BEGIN IMMEDIATE")
+        if recovery_state(root, db, state.action) != state:
+            raise HTTPException(409, "File state changed. Refresh and review again.")
+        db.execute("UPDATE actions SET status=? WHERE id=?",
+                   ("done" if state.completed else "failed", state.action))
+        if state.completed and state.undo is not None:
+            db.execute("UPDATE actions SET status='undone' WHERE id=?", (state.undo,))
+        db.execute("""INSERT INTO actions(root,src,dst,identity,status,reverse_of)
+                      VALUES (?,?,?,?,?,?)""",
+                   (state.root, state.src, state.dst, state.identity,
+                    "confirmed_destination" if state.completed else "confirmed_source", state.action))
+        db.commit()
+        plans.clear()
+        batches.clear()
+        recoveries.clear()
+        return {"resolved": True}
+
+
 @app.post("/list")
 def listing(access: Access) -> dict[str, object]:
     with workspace() as (root, db):
@@ -216,9 +306,38 @@ def listing(access: Access) -> dict[str, object]:
                         continue
                     files.append({"name": entry.name, "folder": FOLDERS[Path(entry.name).suffix.lower()[1:]],
                                   "year": str(year)})
-        history = db.execute("""SELECT id,created,src,dst,status,reverse_of,batch FROM actions
-                              WHERE root=? ORDER BY id DESC LIMIT 50""", (root_id(root),))
-        return {"files": files, "truncated": truncated, "history": [dict(row) for row in history]}
+        history = []
+        key = root_id(root)
+        for row in db.execute("""WITH recent AS (
+                SELECT id,status,reverse_of FROM actions WHERE root=? ORDER BY id DESC LIMIT 50
+            ) SELECT * FROM actions WHERE root=? AND
+                (status='pending' OR id IN (SELECT id FROM recent)
+                 OR id IN (SELECT reverse_of FROM recent WHERE status IN ('confirmed_source','confirmed_destination')))
+                ORDER BY (status='pending') DESC,id DESC""", (key, key)):
+            item = dict(row)
+            expected = item.pop("identity")
+            item.pop("root")
+            if row["status"] == "pending":
+                item["sourceState"] = observed(root, row["src"], expected)
+                item["targetState"] = observed(root, row["dst"], expected)
+            history.append(item)
+        return {"files": files, "truncated": truncated, "history": history}
+
+
+@app.post("/receipts")
+def receipts(body: ReceiptPage, access: Access) -> dict[str, object]:
+    with workspace() as (root, db):
+        key = root_id(root)
+        groups = db.execute("""SELECT batch, min(id) AS first_id FROM actions
+            WHERE root=? AND batch IS NOT NULL GROUP BY batch
+            HAVING ? IS NULL OR min(id) < ? ORDER BY first_id DESC LIMIT 9""",
+            (key, body.before, body.before)).fetchall()
+        items = []
+        for group in groups[:8]:
+            rows = db.execute("""SELECT id, created, src, dst, status, reverse_of FROM actions
+                WHERE root=? AND batch=? ORDER BY id""", (key, group["batch"])).fetchall()
+            items.append({"batch": group["batch"], "moves": [dict(row) for row in rows]})
+        return {"items": items, "next": groups[7]["first_id"] if len(groups) > 8 else None}
 
 
 @app.post("/preview")
@@ -306,6 +425,10 @@ def move(source: int, name: str, dest: int, new: str, expected: str) -> None:
 def validate(root: int, db: sqlite3.Connection, plan: Plan, target: str | None) -> None:
     if plan.root != root_id(root):
         raise HTTPException(409, "Folder changed. Review again.")
+    if db.execute("""SELECT 1 FROM actions WHERE root=? AND status='pending'
+            AND (identity=? OR src IN (?,?) OR dst IN (?,?))""",
+            (plan.root, plan.identity, plan.src, plan.dst, plan.src, plan.dst)).fetchone():
+        raise HTTPException(409, "Resolve the pending entry for this file or path first.")
     if plan.undo and not db.execute("SELECT id FROM actions WHERE id=? AND status='done'",
                                     (plan.undo,)).fetchone():
         raise HTTPException(409, "Already undone.")
@@ -317,14 +440,12 @@ def validate(root: int, db: sqlite3.Connection, plan: Plan, target: str | None) 
 
 
 def apply_move(root: int, db: sqlite3.Connection, plan: Plan,
-               batch: str | None, created: dict[str, str]) -> None:
+               action: int, created: dict[str, str]) -> None:
     parent, name = parts(plan.src)
     folder, new = parts(plan.dst)
     target = created.get(folder, plan.target)
     validate(root, db, plan, target)
-    action = db.execute("""INSERT INTO actions(root,src,dst,identity,status,reverse_of,batch)
-                         VALUES (?,?,?,?,'pending',?,?)""",
-                        (plan.root, plan.src, plan.dst, plan.identity, plan.undo, batch)).lastrowid
+    db.execute("UPDATE actions SET status='pending' WHERE id=?", (action,))
     db.commit()
     try:
         if target is None:
@@ -361,11 +482,22 @@ def execute(body: Approve, access: Access) -> dict[str, bool]:
             validate(root, db, plan, plan.target)
         plans.clear()
         batches.clear()
+        recoveries.clear()
         batch = None if single else secrets.token_hex(16)
+        # Commit the whole approved list before starting. Never replay a row on restart.
+        ids: list[int] = []
+        for row in rows:
+            action = db.execute("""INSERT INTO actions(root,src,dst,identity,status,reverse_of,batch)
+                VALUES (?,?,?,?,'not_started',?,?)""",
+                (row.root, row.src, row.dst, row.identity, row.undo, batch)).lastrowid
+            if action is None:
+                raise sqlite3.DatabaseError("Missing action ID")
+            ids.append(action)
+        db.commit()
         created: dict[str, str] = {}
         for index, plan in enumerate(rows):
             try:
-                apply_move(root, db, plan, batch, created)
+                apply_move(root, db, plan, ids[index], created)
             except (HTTPException, OSError, sqlite3.Error):
                 if single:
                     raise

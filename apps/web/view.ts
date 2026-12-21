@@ -150,7 +150,7 @@ export const template = `
     </div>
     <div class="footnote">AETHER can make mistakes. Check important information.</div>
   </main>
-  <file-finder #finder/>
+  <file-finder #finder (organizeOriginal)="organizer.open()"/>
   <personal-workspace #workspace (brief)="daily.open()"/>
   <project-context #contextPanel (changed)="error=''"/>
   <dialog #shortcuts aria-label="File shortcuts" class="shortcuts">
@@ -158,6 +158,7 @@ export const template = `
     <p>Try these in the message box. A folder icon shows when the request will stay outside chat.</p>
     <ul>
       <li>Find my files about solar panels</li>
+      <li>Show me duplicate files in Downloads</li>
       <li>What should I work on today?</li>
       <li>Plan my day</li>
       <li>Search my library for invoices</li>

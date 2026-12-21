@@ -41,6 +41,21 @@ Get-Content -Raw -Encoding utf8 tests/library_scale.py | docker compose exec -T 
 
 ## Live observations
 
+### Additional answer review
+
+The [seven-case review](../tests/evidence_review_live.py) compares the raw Qwen3 4B output and checked output from the same generation. It uses synthetic passages directly, without retrieval. Run it on an idle stack in a separate process because it does not share the running app's request lock.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 tests/evidence_review_live.py | docker compose exec -T app python -B -
+```
+
+In the first run the model returned one of two delivery fees, one of two policy dates and both repair quotes. The checks flagged two of three disagreements and neither of two equivalent pairs. They preserved the full deposit excerpt but accepted an irrelevant parcel weight as a tracking answer.
+
+After adding repair wording and identifier checks, the same seven cases produced three warnings for disagreements, zero false warnings for the two equivalent pairs, the original deposit excerpt and no tracking answer. These are now regression examples. The next independent review needs fresh passages.
+
+### Bilingual retrieval
+
 The [bilingual comparison test](../tests/library_comparisons_live.py) searches ten synthetic snapshots in temporary tables and passes up to four retrieved excerpts per question to the local answer endpoint. It checks the original quote and source number for each warning. Four cases contain disagreements and one checks that equivalent English and French dates do not trigger a warning.
 
 The baseline at `45e9ffd` passed only the equivalent-date check. With the new phrase rules all five cases passed. This measures the combined search, local model and deterministic comparison process on specific examples. The equivalent-date case tests absence of a false warning only.

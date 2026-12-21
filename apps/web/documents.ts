@@ -7,6 +7,20 @@ export type DocumentFile = {
   text?: string;
   issue?: string;
 };
+export function folderReport(docs:readonly DocumentFile[]) {
+  const rows=[...docs].sort((a,b)=>b.file.size-a.file.size || a.path.localeCompare(b.path));
+  const groups=new Map<string,DocumentFile[]>();
+  let bytes=0;
+  for(const doc of rows) {
+    const key=doc.file.name.toLowerCase()+'/'+doc.file.size;
+    const group=groups.get(key);
+    if(group) group.push(doc);
+    else groups.set(key,[doc]);
+    bytes+=doc.file.size;
+  }
+  return {bytes,rows,possible:[...groups.values()].filter(group=>group.length>1)};
+}
+
 export type Match = {
   doc: DocumentFile;
   score: number;
@@ -30,7 +44,7 @@ export function organize(docs:DocumentFile[],byYear:boolean):Proposal[] {
   const counts=new Map<string,number>();
   const plans=docs.map(doc=>{
     const root=doc.file.webkitRelativePath ? doc.path.split('/')[0]+'/' : '';
-    const folder=byYear ? new Date(doc.file.lastModified).getFullYear().toString() : folders[doc.type];
+    const folder=byYear ? new Date(doc.file.lastModified).getUTCFullYear().toString() : folders[doc.type];
     const to=root+folder+'/'+doc.file.name;
     const key=canonical(to);
     counts.set(key,(counts.get(key)||0)+1);
@@ -44,12 +58,32 @@ export function organize(docs:DocumentFile[],byYear:boolean):Proposal[] {
 }
 const maxChars = 32000;
 
-export function eligible(file: File): DocumentFile | undefined {
+function inspectFile(file:File):DocumentFile|'filtered'|'unsupported' {
   const path=file.webkitRelativePath || file.name;
   const type=file.name.split('.').pop()?.toLowerCase() || '';
-  if (!types.has(type) || !file.name.includes('.') || sensitive.test(path)) return;
-  if (path.split(/[\\/]/).some(s=>!s || /^[.~]/.test(s) || s==='node_modules')) return;
+  if (sensitive.test(path) || path.split(/[\\/]/).some(s=>!s || /^[.~]/.test(s) || s==='node_modules')) return 'filtered';
+  if (!types.has(type) || !file.name.includes('.')) return 'unsupported';
   return {file,path,type};
+}
+
+export function eligible(file:File):DocumentFile|undefined {
+  const result=inspectFile(file);
+  return typeof result==='string'?undefined:result;
+}
+
+export function selectDocuments(files:ArrayLike<File>) {
+  const docs:DocumentFile[]=[];
+  const skipped={filtered:0,unsupported:0,unchecked:0};
+  for(let i=0;i<files.length;i++) {
+    if(docs.length===maxFiles) {
+      skipped.unchecked=files.length-i;
+      break;
+    }
+    const result=inspectFile(files[i]);
+    if(typeof result==='string') skipped[result]++;
+    else docs.push(result);
+  }
+  return {docs,skipped};
 }
 
 async function word(file: File) {
@@ -103,7 +137,9 @@ export async function readDocument(doc:DocumentFile,signal:AbortSignal) {
     const text=doc.type==='pdf' ? await pdf(doc.file,signal)
       :doc.type==='docx'?await word(doc.file):await doc.file.slice(0,128000).text();
     signal.throwIfAborted();
-    doc.text=text.slice(0,maxChars).replace(/\s+/g,' ').trim();
+    // Keep headings separate from the claims beneath them for citation checks.
+    doc.text=text.slice(0,maxChars).split(/\r\n?|\n/).map(line=>line.replace(/\s+/g,' ').trim())
+      .filter(Boolean).join('\n');
     if (!doc.text || doc.text.includes('\0')) {
       doc.text='';
       doc.issue='No readable text';
@@ -126,7 +162,7 @@ const aliases=new Map<string,string>();
 for(const group of [
   'invoice invoices bill facture factures','lease bail','warranty garantie','ticket billet',
   'passport passeport','bike bicycle velo','repair reparation','payslip paie',
-  'receipt recu','contract contrat','insurance assurance','rent loyer','quote devis'
+  'receipt receipts recu recus','contract contracts contrat contrats','insurance assurance','rent loyer','quote quotes devis'
 ]) {
   const [key,...other]=group.split(' ');
   for(const word of other) aliases.set(word,key);

@@ -21,7 +21,7 @@ type Result={name:string;part:number;excerpt:string};
   template:`
     <dialog #panel aria-label="Document library" class="finder" (cancel)="writing && $event.preventDefault()" (close)="!panel.open && reset()">
       <div class="title">Document library<button class="icon" title="Close library" [disabled]="writing" (click)="panel.close()"><ae-icon name="close"/></button></div>
-      <p>Saved snapshots are shared with everyone using this local app. They stay in Docker after reload or Clear access. Changes on disk do not sync.</p>
+      <p>Saved snapshots are shared with everyone using this local app. They stay in Docker after reload or Clear selection. Changes on disk do not sync.</p>
       @if (draft) {
         <div class="selection">
           <strong>{{draft.name}}</strong>

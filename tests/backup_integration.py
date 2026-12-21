@@ -82,6 +82,7 @@ with patch.object(a, "DSN", source), patch.object(a, "JOURNAL", journal):
         history.migrate()
     sample.dispose()
     assert a.decode(a.snapshot())[1]["library_passages"] == a.read(path, secret)[1]["library_passages"]
+    assert a.snapshot(measure=True) == sum(meta["sizes"].values())
     assert all(n == 1 for n in meta["counts"].values())
     with patch.object(a, "JOURNAL", Path("/tmp/absent.db")):
         assert a.decode(a.snapshot())[0]["counts"]["journal"] == 0

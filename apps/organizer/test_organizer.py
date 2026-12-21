@@ -16,6 +16,7 @@ def client(tmp_path, monkeypatch):
     s.setup()
     s.plans.clear()
     s.batches.clear()
+    s.recoveries.clear()
     (s.ROOT / "draft.txt").write_text("original")
     return TestClient(s.app, headers={"X-Approval": s.CODE})
 
@@ -162,12 +163,32 @@ def test_interrupted_batch(client, monkeypatch):
     monkeypatch.setattr(s, "move", interrupt)
     response = approve(client, proposal)
     assert response.status_code == 409 and "1 of 3" in response.json()["detail"]
-    assert [r["status"] for r in client.post("/list").json()["history"]] == ["failed", "done"]
+    receipt = client.post("/receipts", json={}).json()["items"][0]
+    assert [r["status"] for r in receipt["moves"]] == ["done", "failed", "not_started"]
+    assert [r["src"] for r in receipt["moves"]] == ["draft.txt", "notes.md", "data.csv"]
     assert (s.ROOT / "data.csv").is_file() and (s.ROOT / "notes.md").is_file()
     undo = client.post("/batch-undo-preview", json={"id": 1}).json()
     assert len(undo["moves"]) == 1
     assert approve(client, undo).is_success
     assert (s.ROOT / "draft.txt").read_text() == "original"
+
+
+def test_receipt_pagination_and_scope(client, monkeypatch):
+    assert TestClient(s.app).post("/receipts", json={}).status_code == 403
+    assert client.post("/receipts", json={"before": -1}).status_code == 422
+    for _ in range(5):
+        assert approve(client, batch(client)).is_success
+        latest = client.post("/receipts", json={}).json()["items"][0]
+        assert "identity" not in latest["moves"][0]
+        undo = client.post("/batch-undo-preview", json={"id": latest["moves"][0]["id"]}).json()
+        assert approve(client, undo).is_success
+    page = client.post("/receipts", json={}).json()
+    older = client.post("/receipts", json={"before": page["next"]}).json()
+    assert len(page["items"]) == 8 and len(older["items"]) == 2 and older["next"] is None
+    assert len({r["batch"] for r in page["items"] + older["items"]}) == 10
+    assert all(m["status"] == "undone" for m in older["items"][-1]["moves"])
+    monkeypatch.setattr(s, "root_id", lambda root: "different")
+    assert client.post("/receipts", json={}).json()["items"] == []
 
 
 def test_batch_undo_protects_new_files(client):
@@ -234,4 +255,66 @@ def test_interrupted_link_move(client, monkeypatch):
         assert approve(client, proposal).status_code == 409
     assert (s.ROOT / "draft.txt").samefile(s.ROOT / "Notes/draft.txt")
     assert client.post("/list").json()["history"][0]["status"] == "pending"
+    assert client.post("/recovery-preview", json={"id": 1}).status_code == 409
     assert client.post("/batch-undo-preview", json={"id": 1}).status_code == 409
+
+
+def interrupt_move(client, monkeypatch, preview, moved):
+    original = s.move
+
+    def interrupt(*args):
+        if moved:
+            original(*args)
+        raise s.UncertainMove()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(s, "move", interrupt)
+        assert approve(client, preview).status_code == 409
+    return client.post("/list").json()["history"][0]["id"]
+
+
+@pytest.mark.parametrize("moved", [True, False])
+def test_review_changes_only_journal(client, monkeypatch, moved):
+    action = interrupt_move(client, monkeypatch, plan(client), moved)
+    review = client.post("/recovery-preview", json={"id": action}).raise_for_status().json()
+    assert review["completed"] is moved
+    ticket = {"ticket": review["ticket"]}
+    assert TestClient(s.app).post("/resolve", json=ticket).status_code == 403
+    assert client.post("/resolve", json=ticket | {"completed": not moved}).status_code == 422
+    assert client.post("/approve", json=ticket).status_code == 409
+    assert client.post("/list").json()["history"][0]["status"] == "pending"
+    assert client.post("/resolve", json=ticket).is_success
+    assert client.post("/resolve", json=ticket).status_code == 409
+    audit, row = client.post("/list").json()["history"]
+    assert audit["reverse_of"] == action and audit["status"] == (
+        "confirmed_destination" if moved else "confirmed_source")
+    assert row["status"] == ("done" if moved else "failed")
+    assert (s.ROOT / ("Notes/report.txt" if moved else "draft.txt")).read_text() == "original"
+    assert not (s.ROOT / ("draft.txt" if moved else "Notes/report.txt")).exists()
+
+
+def test_review_refuses_stale_and_changed_files(client, monkeypatch):
+    action = interrupt_move(client, monkeypatch, plan(client), False)
+    assert client.post("/approve", json=plan(client, "other.txt")).status_code == 409
+    def preview():
+        return client.post("/recovery-preview", json={"id": action}).raise_for_status().json()["ticket"]
+    key = preview()
+    s.recoveries[key] = (s.recoveries[key][0], 0)
+    assert client.post("/resolve", json={"ticket": key}).status_code == 409
+    key = preview()
+    (s.ROOT / "draft.txt").rename(s.ROOT / "Notes/report.txt")
+    assert client.post("/resolve", json={"ticket": key}).status_code == 409
+    (s.ROOT / "Notes/report.txt").write_text("different content")
+    assert client.post("/recovery-preview", json={"id": action}).status_code == 409
+    assert client.post("/list").json()["history"][0]["status"] == "pending"
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_interrupted_undo_updates_original_atomically(client, monkeypatch, moved):
+    assert client.post("/approve", json=plan(client)).is_success
+    undo = client.post("/undo-preview", json={"id": 1}).json()
+    action = interrupt_move(client, monkeypatch, undo, moved)
+    review = client.post("/recovery-preview", json={"id": action}).json()
+    assert review["undo"] and review["completed"] is moved
+    assert client.post("/resolve", json={"ticket": review["ticket"]}).is_success
+    assert client.post("/list").json()["history"][-1]["status"] == ("undone" if moved else "done")

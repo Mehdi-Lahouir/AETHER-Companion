@@ -4,12 +4,16 @@ import type {MoveDraft} from './commands';
 
 interface Paths {src:string; dst:string}
 interface Plan extends Paths {ticket:string; create:boolean; undo:boolean}
+interface Recovery extends Paths {ticket:string; id:number; completed:boolean; undo:boolean}
 interface BatchPlan {ticket:string; undo:boolean; moves:(Paths & {create:boolean})[]}
 interface Candidate {name:string;folder:string;year:string;selected:boolean;destination:string}
+interface Receipt {batch:string;moves:Listing['history']}
+interface ReceiptPage {items:Receipt[];next:number|null}
 interface Listing {
   files:{name:string;folder:string;year:string}[];
   truncated:boolean;
-  history:(Paths & {id:number; created:string; status:string; reverse_of:number|null;batch:string|null})[];
+  history:(Paths & {id:number; created:string; status:string; reverse_of:number|null;batch:string|null;
+    sourceState?:string;targetState?:string})[];
 }
 
 @Component({
@@ -40,10 +44,34 @@ interface Listing {
       <button class="primary" (click)="panel.close(); browse.emit()">Open Find files</button>
       <p>For real moves and renames, connect one folder with Docker. See docs/organizer.md in the project.</p>
     } @else if (enabled) {
+      <details>
+        <summary>Remove folder access in Docker</summary>
+        <p>Disconnecting ends this browser session. Docker keeps the folder mounted and submitted moves can finish.</p>
+        <p>Wait for operations to finish. From the project folder run <code>docker compose down</code> with the organizer still configured. This stops all project services. Leave off <code>-v</code> to preserve volumes.</p>
+        <p>In <code>.env</code>, remove <code>compose.organizer.yaml</code> from <code>COMPOSE_FILE</code> and remove <code>ORGANIZER_FOLDER</code>. Run <code>docker compose up -d --wait</code> and reopen the organizer to verify write access is off.</p>
+      </details>
       @if(data){
         <div class="actions"><small>Browser disconnects after 5 minutes idle.</small>
-          <button [disabled]="busy" (click)="resetConnection()">Disconnect</button>
+          <button [disabled]="busy" (click)="resetConnection()">Disconnect session</button>
         </div>
+        <small>Disconnect session clears the code and previews in this tab. Docker keeps the folder mounted.</small>
+        @if (!recovery && !batch && !plan && !candidates.length && data.history[0]?.status==='pending') {
+          <div class="selection" role="alert">
+            <strong>Unconfirmed moves</strong>
+            <p>Inspect both paths before retrying. Linked names can share the same data. Avoid editing either copy until verified.</p>
+            @for (row of data.history; track row.id) {
+              @if (row.status==='pending') {
+                <div class="entry">
+                  <small>#{{row.id}} · {{row.created}} UTC</small>
+                  <div>From {{row.src}} · {{row.sourceState}}</div>
+                  <div>To {{row.dst}} · {{row.targetState}}</div>
+                  <button [disabled]="busy" (click)="reviewRecovery(row.id)">Review recovery #{{row.id}}</button>
+                </div>
+              }
+            }
+            <small>Metadata only. Refresh to check again. No automatic retry.</small>
+          </div>
+        }
       }
       @if (!data) {
         <p>Connect to the folder mounted by Docker. Get the code from your local terminal.</p>
@@ -51,6 +79,20 @@ interface Listing {
         <label>Organizer code<input type="password" autocomplete="off" maxlength="32" [value]="code" [disabled]="busy"
           (input)="code=$any($event.target).value.trim()"></label>
         <button class="primary" [disabled]="busy || code.length!==32" (click)="refresh()">Connect</button>
+      } @else if (recovery; as r) {
+        <h3>Review interrupted {{r.undo?'restore':'move'}} #{{r.id}}</h3>
+        <div class="selection">
+          <small>From · {{r.completed?'Missing':'Matching metadata'}}</small>{{r.src}}
+          <small>To · {{r.completed?'Matching metadata':'Missing'}}</small>{{r.dst}}
+        </div>
+        <p>Verify the matching file yourself. Metadata cannot confirm its contents.</p>
+        <p>Record this {{r.undo?'restore':'move'}} as {{r.completed?'completed':'failed'}}.
+          @if (r.completed && r.undo) {The original move will be marked undone.}
+          Only the journal changes. No files will move. This preview expires in two minutes.</p>
+        <div class="actions">
+          <button [disabled]="busy" (click)="recovery=undefined;message=''">Cancel</button>
+          <button class="primary" [disabled]="busy" (click)="resolveRecovery()">Confirm journal update</button>
+        </div>
       } @else if (batch; as b) {
         <p>Review all {{b.moves.length}} {{b.undo?'restores':'moves'}}. Approval expires in two minutes.</p>
         <div class="batch-list">
@@ -115,6 +157,34 @@ interface Listing {
           @if(data.files.length>1){<button class="primary" [disabled]="busy" (click)="startBatch()">Organize multiple files</button>}
           <button [disabled]="busy" (click)="refresh()">Refresh</button>
         </div>
+        <div class="actions">
+          <button [disabled]="busy" (click)="toggleReceipts()">{{receipts?'Hide receipts':'Batch receipts'}}</button>
+        </div>
+        @if (receipts; as page) {
+          <p>Batch receipts · newest first</p>
+          <small>Earlier versions recorded only attempted moves. A receipt cannot confirm the current file contents.</small>
+          @for (receipt of page.items; track receipt.batch) {
+            <details class="entry">
+              <summary>{{receipt.moves[0].reverse_of?'Restore':'Move'}} · {{receipt.moves[0].created}} UTC · {{receipt.batch.slice(0,8)}} · {{receipt.moves.length}} recorded</summary>
+              @for (move of receipt.moves; track move.id) {
+                <div class="entry">
+                  <small>#{{move.id}} · {{move.status==='not_started'?'not started':move.status}}</small>
+                  {{move.src}} → {{move.dst}}
+                  @if (move.status==='done' && !move.reverse_of) {
+                    <button [disabled]="busy" (click)="preview(move.id)">Review individual undo</button>
+                  }
+                </div>
+              }
+              @if (canRestore(receipt)) {
+                <button [disabled]="busy" (click)="previewBatch(receipt.moves[0].id)">Review remaining batch undo</button>
+              }
+            </details>
+          } @empty { <p>No batches recorded for this folder.</p> }
+          <div class="actions">
+            @if (olderPage) {<button [disabled]="busy" (click)="showReceipts()">Newest receipts</button>}
+            @if (page.next) {<button [disabled]="busy" (click)="showReceipts(page.next)">Older receipts</button>}
+          </div>
+        } @else {
         @if (data.history.length) {<p>Recent activity</p>}
         @for (row of data.history; track row.id) {
           <div class="entry"><small>{{row.created}} UTC · {{row.status}}@if(row.batch){ · Batch {{row.batch.slice(0,8)}} }</small>{{row.src}} → {{row.dst}}
@@ -123,8 +193,11 @@ interface Listing {
                 <button class="primary" [disabled]="busy" (click)="previewBatch(row.id)">Preview batch undo</button>
               }
               <button [disabled]="busy" (click)="preview(row.id)">Preview undo</button>
+            } @else if (row.status.startsWith('confirmed_')) {
+              <small>Journal review of #{{row.reverse_of}} · no files moved</small>
             }
           </div>
+        }
         }
       }
     }
@@ -137,7 +210,10 @@ export class FileOrganizer implements OnDestroy {
   private cd=inject(ChangeDetectorRef);
   enabled?:boolean;
   data?:Listing;
+  receipts?:ReceiptPage;
+  olderPage=false;
   plan?:Plan;
+  recovery?:Recovery;
   batch?:BatchPlan;
   candidates:Candidate[]=[];
   byYear=false;
@@ -177,6 +253,8 @@ export class FileOrganizer implements OnDestroy {
     this.candidates=[];
     this.draft=undefined;
     this.data=this.plan=this.enabled=undefined;
+    this.recovery=undefined;
+    this.receipts=undefined;
     this.message=this.code=this.src=this.folder=this.name='';
   }
 
@@ -222,6 +300,7 @@ export class FileOrganizer implements OnDestroy {
   }
 
   private async load() {
+    this.receipts=undefined;
     this.data=await this.request<Listing>('list',{});
     if(this.draft) {
       const {src,folder,name}=this.draft;
@@ -239,6 +318,42 @@ export class FileOrganizer implements OnDestroy {
   }
 
   refresh() {this.run(()=>this.load());}
+
+  reviewRecovery(id:number) {
+    this.run(async()=>{
+      this.recovery=await this.request<Recovery>('recovery-preview',{id});
+    });
+  }
+
+  resolveRecovery() {
+    const review=this.recovery;
+    if(!review) return;
+    this.run(async()=>{
+      this.recovery=undefined;
+      try {
+        await this.request('resolve',{ticket:review.ticket});
+        await this.load();
+        this.message='Journal updated. No files moved.';
+      } catch(error) {
+        throw new Error(String(error)+' Refresh recent activity before retrying.');
+      }
+    });
+  }
+
+  toggleReceipts() {
+    if(this.receipts) this.receipts=undefined;
+    else this.showReceipts();
+  }
+  showReceipts(before:number|null=null) {
+    this.run(async()=>{
+      this.receipts=await this.request<ReceiptPage>('receipts',{before});
+      this.olderPage=before!==null;
+    });
+  }
+  canRestore(receipt:Receipt) {
+    return !receipt.moves.some(m=>m.status==='pending' || m.reverse_of) &&
+      receipt.moves.some(m=>m.status==='done');
+  }
 
   get selected(){return this.candidates.filter(c=>c.selected);}
   get validBatch(){

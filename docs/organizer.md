@@ -21,7 +21,7 @@ docker compose up -d --build --wait
 docker compose exec -T organizer cat /tmp/approval
 ```
 
-4. Open **Organize files** in the sidebar. Enter the code and select **Connect**. Closing the panel, choosing **Disconnect** or leaving it idle for five minutes clears the code and previews in this tab. The browser also checks for expiration when the tab regains focus. Requests already submitted can finish. Restarting the organizer rotates the code and invalidates outstanding previews. Keep the code out of chat, logs and screenshots.
+4. Open **Organize files** in the sidebar. Enter the code and select **Connect**. Closing the panel, choosing **Disconnect session** or leaving it idle for five minutes clears the code and previews in this tab. The browser also checks for expiration when the tab regains focus. Requests already submitted can finish. Restarting the organizer rotates the code and invalidates outstanding previews. Keep the code out of chat, logs and screenshots.
 
 ## Review a change
 
@@ -39,11 +39,35 @@ The list shows up to 100 eligible files from the first 2,000 entries. Hidden nam
 4. The organizer checks the entire selection before writing and rechecks each move. A conflict at preflight blocks the whole batch. A later failure stops execution. Earlier successful moves stay on disk.
 5. Refresh **Recent activity** and locate the batch identifier. **Preview batch undo** lists remaining completed moves in reverse order, even if some have already been individually undone. Check each path and approve the restores. If a changed file blocks the group, check both locations and use individual undo for unaffected entries.
 
-Undo is also sequential and can stop partway through. A pending journal entry blocks group undo until inspected. The app never replays interrupted operations. History shows only the latest 50 actions, so review results before starting another large batch. The browser-only **Find files** preview and its JSON export cannot authorize organizer actions.
+Undo is also sequential and can stop partway through. A pending journal entry blocks group undo. The app never replays interrupted operations. The browser-only **Find files** preview and its JSON export cannot authorize organizer actions.
+
+## Batch receipts
+
+After connecting, select **Batch receipts**. Expand a move or restore to see the recorded paths in execution order. **Older receipts** pages through eight groups at a time. **Newest receipts** returns to the first page. Receipts stay in the local journal across restarts and are scoped to the mounted folder identity.
+
+Once preflight succeeds, the organizer records every approved step before changing files. A cancelled preview or failed preflight produces no receipt. Earlier versions recorded only attempted moves. The timestamp indicates when the plan was recorded.
+
+| Status | Meaning |
+| --- | --- |
+| not started | The step never entered execution. Nothing will automatically resume it. |
+| pending | The result is uncertain. Check both paths under **Unconfirmed moves**. |
+| failed | A move was blocked. A newly created directory may remain. |
+| done | The move or restore completed. |
+| undone | A later restore reversed the original move. |
+
+Use **Review individual undo** for one completed move or **Review remaining batch undo** for completed moves in reverse order. A pending original step blocks group undo. Review the paths and approve or cancel. A receipt reports recorded activity only. Files may have changed since then.
 
 ## Undo and recovery
 
-Under **Recent activity**, choose **Preview undo** and then **Approve undo**. The original path must be free. Undo leaves any created folder in place. The panel shows the latest 50 journal entries for the current folder identity.
+Under **Recent activity**, choose **Preview undo** and then **Approve undo**. The original path must be free. Undo leaves any created folder in place. The panel shows the latest 50 journal entries, all pending entries and the actions referenced by recent recovery confirmations for the current folder identity.
+
+### Review an interrupted operation
+
+1. Stop other writers. Refresh **Unconfirmed moves** and inspect both paths yourself. The organizer checks metadata without reading contents. Metadata alone cannot prove identical contents.
+2. Select **Review recovery**. If only the original source matches and the destination is missing, the proposed status is **failed**. If only the destination matches and the source is missing, the proposed status is **done**. For a completed restore, the original move will also be marked **undone**.
+3. If you are unsure, cancel. If you have verified the result, choose **Confirm journal update** within two minutes. The service rechecks both paths and the pending record. It records the decision in Recent activity as **confirmed_source** or **confirmed_destination** with the action number. No file operation runs. A later move or undo needs a separate preview and approval.
+
+The organizer refuses recovery if both names exist, both are missing, inspection fails, the file has multiple links or its metadata does not match. If the result changes during review, refresh and check again. Unresolved actions block execution involving the same file identity or either recorded path. Never remove a file merely to make a review pass.
 
 The service compares device, inode, size and modification time. These checks can miss changes that preserve metadata. Concurrent changes can race the final check. The container user needs write permission. A blocked move can leave an empty destination folder. Docker Desktop mount behavior varies. Test a round trip on copies first.
 

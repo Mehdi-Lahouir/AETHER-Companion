@@ -1,6 +1,7 @@
 """Compare literal values in parallel statements, without choosing an authority."""
 import re
 import unicodedata
+from decimal import Decimal
 
 MONTH = (r"january|february|march|april|may|june|july|august|september|october|november|december|"
          r"janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre")
@@ -18,7 +19,7 @@ INTENT = {
     "date": {"when", "date", "quand"},
     "mass": {"weigh", "weighs", "weight", "poids", "pese"},
 }
-FILLER = {"what", "is", "the", "of", "a", "does", "how", "much", "quel", "quelle", "est",
+FILLER = {"what", "is", "the", "of", "a", "does", "it", "how", "much", "quel", "quelle", "est",
           "le", "la", "les", "de", "du", "pour", "combien", "for", "to", "on", "en"}
 
 # Keep the subject intact and in order. Only align complete, recognized claims.
@@ -27,6 +28,7 @@ CLAIMS = {
     "price": [
         ("delivery", rf"(?:the )?{NAME} delivery costs #"),
         ("delivery", rf"(?:the )?price of {NAME} delivery is #"),
+        ("delivery", rf"(?:the )?delivery fee for {NAME} is #"),
         ("delivery", rf"(?:la )?livraison {NAME} coute #"),
         ("delivery", rf"(?:le )?prix de la livraison {NAME} est de #"),
     ],
@@ -42,10 +44,19 @@ CLAIMS = {
     ],
 }
 SUBJECT_WORDS = {"livraison": "delivery", "colis": "package", "parcel": "package",
-                 "politique": "policy", "revisee": "revised"}
+                 "politique": "policy", "revisee": "revised", "velo": "bike", "bicycle": "bike",
+                 "fix": "repair", "reparation": "repair", "repairs": "repair"}
+REPAIR = re.compile(
+    r"(?:the shop quoted # for (?:bike|bicycle) repairs?|"
+    r"(?:bike|bicycle) repairs? (?:costs?|will cost) #|"
+    r"fixing (?:the )?(?:bike|bicycle) (?:will cost|costs) #|"
+    r"(?:la )?reparation du velo coute #)"
+)
 
 
 def claim_key(kind: str, template: str) -> str:
+    if kind == "price" and REPAIR.fullmatch(template):
+        return "bike repair #"
     for label, pattern in CLAIMS[kind]:
         match = re.fullmatch(pattern, template)
         if match:
@@ -78,11 +89,26 @@ def value_key(match: re.Match[str]) -> str:
         unit = "eur"
     elif unit == "dollars":
         unit = "dollar"
+    if unit in {"kg", "g", "mg"}:
+        # Compare simple decimals exactly. Avoid guessing thousands separators.
+        amount = number.group().replace("−", "-").replace(",", ".")
+        if re.fullmatch(r"[+-]?[0-9]{1,14}(?:\.[0-9]{1,2})?", amount):
+            factor = {"kg": 1000000, "g": 1000, "mg": 1}[unit]
+            return f"{(Decimal(amount)*factor).normalize():f}mg"
     return number.group() + unit
 
 
 def values(text: str) -> set[str]:
     return {value_key(match) for match in VALUE.finditer(normalized(text))}
+
+
+def relevant_identifier(question: str, quote: str) -> bool:
+    # A measurement, date or price alone cannot supply an identifier.
+    if not re.search(r"\b(?:tracking|order|invoice) (?:number|id)\b|\bnumero de (?:suivi|commande|facture)\b",
+                     normalized(question)):
+        return True
+    text = normalized(quote)
+    return not VALUE.search(text) or bool(re.search(r"\d", VALUE.sub("", text)))
 
 
 def differences(question: str, passages: dict[int, str], citations: list[tuple[int, str]]) -> list[tuple[int, str]]:

@@ -4,8 +4,24 @@ Open **Find files** or enter `/find` followed by a description in the chat compo
 
 ## Access and data flow
 
+| Action | What changes | What remains |
+| --- | --- | --- |
+| Clear selection | Releases the finder selection, extracted text and report in this tab | Saved snapshots, other tabs and organizer access |
+| Disconnect session | Clears the organizer code and previews in this tab | The Docker mount, journal and any already submitted operation |
+| [Remove folder access in Docker](organizer.md#access-and-disconnection) | Stops the stack and restarts it without the organizer mount | Originals, existing moves and stored records in retained volumes |
+
+The report counts privacy and path exclusions separately from unsupported formats. After 100 eligible files, it counts all remaining entries as unchecked. It does not list excluded names or infer what the unchecked entries contain.
+
+Try **Show me duplicate files in Downloads** or **Montre-moi les doublons dans Téléchargements**. Choose the folder yourself or use **Try sample files** with an empty selection. A named folder always prompts for a new selection. **Find my largest files**, `/report` and `/duplicates` reuse the current selection when available.
+
+The report groups eligible files by case-insensitive filename and exact byte size across different paths. The two sample notes have different contents despite appearing together. Compare originals before acting. The report reads no file contents, calls no model and moves or deletes nothing. Excluding a file updates the totals and groups.
+
+Try *AETHER, organize my Downloads folder* to open a read-only selection prompt. No folder is automatically connected. Expand **Folder report** for total size and a largest-first list of eligible selected files. Matching names and sizes are hints only. The report uses metadata. **File names** stays selected across finder commands and replacement selections until you change it or clear the selection. Both organization previews group by UTC year.
+
+The finder can open the separate organizer. Check the original in its own folder before choosing a move. No browser path or approval transfers. Phrases outside the recognized patterns can still enter chat. Check for **Outside chat** before submitting personal filenames.
+
 1. Pick a folder or individual files. A folder selection includes its subfolders. Some browsers describe selection as uploading. The app receives browser File objects and does not upload the original files to the server.
-2. Expand **Review selection** and remove anything private before searching. A new selection replaces the previous one. Closing the panel keeps the selection and extracted text available in this tab. Choose **Clear access** or reload to discard them.
+2. Expand **Review selection** and remove anything private before searching. A new selection replaces the previous one. Closing the panel keeps the selection and extracted text available in this tab. Choose **Clear selection** or reload to discard them.
 3. Use **File names** to skip text extraction. **Names + contents** reads matching formats in the browser. Text results are plain text. File instructions, links and embedded scripts are never passed to the chat model or executed as actions.
 4. **Meaning + text** is optional. It sends the query, base names and excerpts from up to 12 candidates to the local embedding model, including candidates that may not appear in the final results. The server checks resource availability and uses the same generation slot as chat. A busy or unavailable model falls back to text matches. Stopping a search discards results but cannot recall an already submitted request.
 
@@ -25,6 +41,10 @@ When a generated answer contains a numeric value missing from its verified quote
 
 ### Possible conflicts
 
+Select both [sample repair quotes](samples/repair/) and ask *What does it cost to fix the bike?* Compare the €75 and €89 quotes, then check what each includes. The difference in totals alone cannot establish the exact cost of the parts.
+
+The checker recognizes simple metric weights in g, mg and kg, with up to two decimal places. It leaves ambiguous number formats alone. If several supported amounts appear in a quote, the checker favors the source wording to avoid swapping labels. It can filter measurements incorrectly offered as an identifier, but cannot verify that an arbitrary reference number is correct.
+
 **Ask documents**, **Ask library** and research can flag two or more passages that use the same wording with different prices, dates or weights. Each flagged answer shows the original sentence. Expand the citation to compare the file, passage and highlighted text. Check the effective date and revision before deciding which applies.
 
 The check compares one value at a time, keeping other context such as a year or destination in place. It looks for a quoted value in a verified answer. If no verified answer is available, a fallback requires a recognized question type and at least two matching subject words. The first matching group can occupy up to four citations. Only the submitted passages are checked.
@@ -43,7 +63,7 @@ The shared PostgreSQL volume holds up to 100 snapshots. Each has a unique name i
 
 **Compare by meaning** embeds the query and compares it with vectors created using the current encoder tag. Text matches remain available for other documents. **Ask library** submits the retrieved passages to the same citation checks as **Ask documents**. See the [library evaluation](library-evaluation.md) for examples and limitations.
 
-Snapshots are static. To update one, remove the old snapshot and add the current file again. **Remove snapshot → Confirm removal** deletes the document and its passages and vectors together. It leaves the original alone. Reload other open tabs to clear stale results. Backups and copies can persist. The library has no application-level encryption or per-user separation. Temporary chat and Clear access leave saved snapshots intact.
+Snapshots are static. To update one, remove the old snapshot and add the current file again. **Remove snapshot → Confirm removal** deletes the document and its passages and vectors together. It leaves the original alone. Reload other open tabs to clear stale results. Backups and copies can persist. The library has no application-level encryption or per-user separation. Temporary chat and Clear selection leave saved snapshots intact.
 
 ## Research plans
 

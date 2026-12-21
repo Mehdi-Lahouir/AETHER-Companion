@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock
 from fastapi.testclient import TestClient
 
 import main
-from evidence import differences
+from evidence import differences, relevant_identifier
 
 client = TestClient(main.app, base_url="http://127.0.0.1")
 url = "/api/v1/skills/file-search/answer"
@@ -103,6 +103,29 @@ def test_equivalent_dates_and_unrelated_events():
         assert not differences("When?", {1: first, 2: other}, [(1, first)])
     second = "La politique Atlas a été révisée le 4 juin 2025."
     assert differences("When?", {1: first, 2: second}, [(1, first)]) == [(1, first), (2, second)]
+
+
+def test_feedback_examples():
+    a = "Cedar delivery costs 185 euros."
+    b = "The delivery fee for Cedar is €125."
+    assert differences("Cedar price?", {1: a, 2: b}, [(1, a)]) == [(1, a), (2, b)]
+    package = "The Lilas package weighs 750 g."
+    for equivalent in ["0.75 kg", "0,75 kg", "750000 mg"]:
+        assert not differences("Weight?", {1: package, 2: f"Le colis Lilas pèse {equivalent}."}, [(1, package)])
+    quote = "The deposit is 50 euros and the balance is 180 euros."
+    point = main.CitedPoint(answer="The deposit is 180 euros.", source=1, quote=quote)
+    assert point.verified(1).answer == f"Source excerpt — “{quote}”"
+
+
+def test_repair_quotes_and_missing_identifiers():
+    first = "The shop quoted €75 for bike repairs."
+    for other in ["Fixing the bicycle will cost 89 euros.", "La réparation du vélo coûte 89 euros."]:
+        assert differences("What does it cost to fix the bike?", {1: first, 2: other}, []) == [
+            (1, first), (2, other)]
+    assert not differences("Cost?", {1: first, 2: "Fixing the car will cost 89 euros."}, [(1, first)])
+    for query in ["What is the tracking number?", "Quel est le numéro de suivi ?"]:
+        assert not relevant_identifier(query, "The parcel has a weight of 42 kg.")
+        assert relevant_identifier(query, "Ref ABC123, 42 kg.")
 
 
 def test_resource_gate(monkeypatch):

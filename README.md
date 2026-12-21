@@ -17,6 +17,10 @@ Runs in Docker on your computer, with optional NVIDIA acceleration.
 
 ## What you can do
 
+The [two fictional repair quotes](docs/samples/repair/) are ready to use in the read-only finder.
+
+**Try a document comparison.** Type *Find the two bike repair quotes* or *Retrouve les devis de réparation du vélo*. Check for **Outside chat**, choose two sample documents, and search. Use **Ask documents** to compare the totals and expand each citation. If the documents give no reason for a price difference, treat it as unknown. Use **Open organizer separately** only for an original you can identify in the [connected folder](docs/organizer.md). Check both paths before approving. The finder never grants permission to move files.
+
 - **Think through a choice.** Ask for trade-offs, challenge assumptions or turn a goal into a plan. The four prompt shortcuts are editable before sending.
 - **Work across conversations.** Search saved titles and messages, rename or delete chats, export a conversation as JSON and regenerate the latest reply. Markdown and syntax highlighting are built in.
 - **See what your computer is doing.** Open the routing menu or status indicator to check CPU, free memory, model placement and queue activity.
@@ -74,6 +78,7 @@ Select the folder icon beside the thinking mode for examples. AETHER recognizes 
 | Try typing | Shortcut | Result |
 | --- | --- | --- |
 | Find my documents about solar panels | `/find solar panels` | Search the current selection in this tab or open the picker |
+| Show me duplicate files in Downloads | `/report` | Compare selected names and sizes locally. Naming a folder prompts for a new selection |
 | Search my library for receipts | `/library receipts` | Search saved text across the library |
 | Ask my library when the contract expires | `/ask When does the contract expire?` | Answer from saved passages with citations |
 | Research my library: Compare Orion and Vega deadlines | `/research Compare Orion and Vega deadlines` | Review a short search plan before gathering evidence |
@@ -98,7 +103,7 @@ Try `/find bike invoice` to locate a French document mentioning a *facture* for 
 
 Try **Find files → Try sample files**, choose **Ask documents** in the search menu and ask *How many days is the Coastal trail?* The answer should cite `weekend.csv`. The app checks each quote against the passage. Review the highlighted text to judge whether it supports the answer.
 
-Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear access** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
+Filter by format or modification date. **Organize preview** groups the selection by type or year, flags conflicting names and exports a JSON plan. It never moves, renames or deletes files. **Clear selection** or reload to release the selection. See [search limits and privacy](docs/file-search.md).
 
 ### Document library
 
@@ -125,6 +130,10 @@ Research uses saved library text only. It cannot browse the web, move files or w
 **Off by default.** The [optional organizer](docs/organizer.md) can rename a document or move it into a subfolder. Connect one dedicated folder in Docker and enter a local code. Review the exact paths before approving each change. Open **Recent activity** to preview an undo. The composer can prepare a request. Only the organizer can approve and apply it.
 
 For several files, choose **Organize multiple files** after connecting. Select 2–20 documents, group by format or modification year, and edit the destination folders. Review every path before approval. A failure stops the batch and leaves earlier moves in place. Use **Recent activity → Preview batch undo** to review restoring completed moves.
+
+Open **Batch receipts** to find earlier moves and restores beyond Recent activity. Each receipt lists the recorded paths and their status. A receipt can start a fresh undo preview. Restoring files still requires approval.
+
+If a move was interrupted, open **Unconfirmed moves → Review recovery**. Verify the file yourself before confirming the journal update. Recovery never moves files. See [when recovery is blocked](docs/organizer.md#review-an-interrupted-operation).
 
 ### Conversation modes
 
@@ -247,7 +256,7 @@ docker compose -f compose.yaml -f compose.backup.yaml run --build --rm backup cr
 docker compose -f compose.yaml -f compose.backup.yaml run --rm backup verify personal-01.aetherbak
 ```
 
-Keep the passphrase separately. Version 1 accepts up to 64 MiB of serialized data. Original files, browser settings, model downloads and environment configuration need separate handling. Restore uses fresh Docker volumes under a separate project name. Follow the [recovery guide](docs/backup.md) before switching installations.
+Keep the passphrase separately. The current tool accepts up to 128 MiB of serialized data. Use the [size check and recovery guide](docs/backup.md) before switching installations. Original files, browser settings, model downloads and environment configuration need separate handling. Restore uses fresh Docker volumes under a separate project name.
 
 ## Privacy
 
@@ -269,7 +278,7 @@ Only the app publishes a host port, bound to `127.0.0.1:5781`. Ollama and the Go
 
 > **Use on a trusted, single-user computer.** The local API has no user authentication. Keep the port private and avoid public tunnels. Check answers before relying on them.
 
-See [Security and privacy](SECURITY.md) for the trust boundaries, browser safeguards and private reporting guidance. The organizer clears its browser session after five minutes idle. Choose **Disconnect** to clear it immediately. Removing Docker folder access is a [separate step](docs/organizer.md#access-and-disconnection).
+See [Security and privacy](SECURITY.md) for the trust boundaries, browser safeguards and private reporting guidance. The organizer clears its browser session after five minutes idle. Choose **Disconnect session** to clear it immediately. Removing Docker folder access is a [separate step](docs/organizer.md#access-and-disconnection).
 
 ## Performance
 

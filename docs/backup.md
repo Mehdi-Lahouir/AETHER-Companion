@@ -16,6 +16,14 @@ Restoring the organizer journal never moves files. Its entries refer to the orig
 
 ## Create and verify
 
+Before creating an archive, measure the current serialized data with the app database running.
+
+```sh
+docker compose -f compose.yaml -f compose.backup.yaml run --build --rm backup size
+```
+
+This reads the database and organizer journal and reports their combined size. It writes no archive and needs no passphrase. Leave room for later changes and encryption overhead. Only a separate restore drill verifies recovery. The [full-library check](../tests/backup_scale.py) restores 100 synthetic documents with 6,700 linked passages and 1,024-dimensional vectors, then compares every restored row with the original. Other workloads can exceed the limit.
+
 1. Use the same Compose project that owns the data. The commands below assume the default name `aether-companion`. If you normally use `-p`, use that same name on the backup commands.
 2. Start the regular stack if necessary. Finish edits and pause organizer activity until the backup finishes. PostgreSQL uses a consistent transaction. SQLite is read separately, so simultaneous changes may span different moments.
 3. Choose a unique filename using letters, digits, hyphens and underscores before `.aetherbak`. The output directory is `backups/` under the repository. On Linux, ensure this directory is writable by container UID 65534. Avoid shared or automatically synchronized directories.
@@ -32,7 +40,7 @@ Version 1 uses scrypt and AES-256-GCM through Python's cryptography library. The
 
 ## Restore to a new project
 
-Version 1 accepts archive layout `007_item_activity` and up to 64 MiB of serialized table and journal data. Database revision `008_library_terms` retains this layout. PostgreSQL regenerates search terms from the stored excerpts during restore. Rebuild the maintenance image after updating the app. For incompatible layouts, restore with the matching release first and follow its upgrade path.
+Version 1 accepts archive layout `007_item_activity` and up to 128 MiB of serialized table and journal data. Earlier tools with a 64 MiB limit cannot read larger archives. Database revision `008_library_terms` retains this layout. PostgreSQL regenerates search terms from the stored excerpts during restore. Rebuild the maintenance image after updating the app. For incompatible layouts, restore with the matching release first and follow its upgrade path.
 
 Place the verified file in `backups/`. Choose a fresh name beginning with `aether-restore-`. Use the same name throughout this example. **Start only the new database before importing.** Starting the app initializes the tables and makes the target ineligible for restore.
 

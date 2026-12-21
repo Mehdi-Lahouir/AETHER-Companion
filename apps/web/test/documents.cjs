@@ -1,5 +1,23 @@
 const assert=require('node:assert/strict');
-const {rank,passages,askDocuments}=require('./documents.js');
+const {rank,passages,askDocuments,readDocument}=require('./documents.js');
+
+const {folderReport,selectDocuments}=require('./documents.js');
+const files=[{name:'credentials.txt'},{name:'photo.jpg'},{name:'public.txt',webkitRelativePath:'.private/public.txt'},
+  ...Array.from({length:100},(_,i)=>({name:i+'.md'}))];
+Object.defineProperty(files,files.length,{get(){throw Error('Inspected past the file limit')}});
+const picked=selectDocuments(files);
+assert.equal(picked.docs.length,100);
+assert.deepEqual(picked.skipped,{filtered:2,unsupported:1,unchecked:1});
+assert.doesNotMatch(JSON.stringify(picked),/credentials|photo|private/);
+const metadata=(path,size)=>({path,file:{name:path.split('/').pop(),size,
+  get text(){throw Error('Unexpected text access')},get arrayBuffer(){throw Error('Unexpected binary access')}}});
+const selection=[metadata('A/Note.txt',5),metadata('B/note.txt',5),metadata('note.txt',7),metadata('other.txt',5)];
+const summary=folderReport(selection);
+assert.equal(summary.bytes,22);
+assert.deepEqual(summary.possible,[[selection[0],selection[1]]]);
+assert.equal(summary.rows[0].path,'note.txt');
+assert.equal(selection[0].path,'A/Note.txt');
+assert.deepEqual(folderReport([]),{bytes:0,rows:[],possible:[]});
 
 const fixtures=[
   ['annexe.txt','Atlas. '+ 'Introduction. '.repeat(95)+'Atlas invoice for the telescope. Total 840 EUR.'],
@@ -67,6 +85,9 @@ assert.equal(passages(docs,'stationery')[0].doc.path,'invoice.txt');
 
 async function citations() {
   const signal=new AbortController().signal;
+  const sample={file:new File(['Shop A\r\n \n Price   98'],'quote.txt'),type:'txt'};
+  await readDocument(sample,signal);
+  assert.equal(sample.text,'Shop A\nPrice 98');
   const question='Atlas telescope invoice';
   const chunks=passages(docs,question);
   let calls=0;

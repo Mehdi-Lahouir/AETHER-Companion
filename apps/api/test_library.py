@@ -31,6 +31,7 @@ def test_library_guard_and_validation():
 
 
 def test_overlapping_passages():
+    assert library.Snapshot(name="quote.txt", content="Shop A\r\n \n Price   98").split() == ["Shop A\nPrice 98"]
     doc = library.Snapshot(name="idea.md", content="a"*600+"b"*480)
     first, second = doc.split()
     assert first == "a"*600 and second == "a"*120+"b"*480

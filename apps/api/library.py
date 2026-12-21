@@ -23,7 +23,7 @@ class Snapshot(BaseModel):
     @field_validator("content")
     @classmethod
     def normalize(cls, value: str) -> str:
-        return " ".join(value.split())
+        return "\n".join(" ".join(line.split()) for line in value.splitlines() if line.strip())
 
     def split(self) -> list[str]:
         chunks: list[str] = []

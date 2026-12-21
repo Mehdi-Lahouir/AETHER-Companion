@@ -398,7 +398,11 @@ class CitedPoint(BaseModel):
         # Prefer the source wording to guessing at locale-specific conversions.
         numbers = r"[+\-−]?\d+(?:[.,]\d+)*%?"
         answer = self.answer
-        if (not set(re.findall(numbers, answer)).issubset(re.findall(numbers, self.quote))
+        # A true quote with two amounts can still attach the wrong price to a label.
+        amounts = [m for m in evidence.VALUE.finditer(evidence.normalized(self.quote))
+                   if m.lastgroup in {"price", "mass"}]
+        if ((len(amounts) > 1 and answer != self.quote)
+                or not set(re.findall(numbers, answer)).issubset(re.findall(numbers, self.quote))
                 or not evidence.values(answer) <= evidence.values(self.quote)):
             answer = f"Source excerpt — “{self.quote}”"
         return self.model_copy(update={"source": original_source, "answer": answer})
@@ -629,6 +633,7 @@ async def answer_documents(body: DocumentQuestion) -> CheckedAnswer:
     verified = [
         point.verified(allowed[point.source - 1] + 1) for point in answer.points
         if point.source <= len(allowed) and point.quote in filtered.passages[point.source - 1]
+        and evidence.relevant_identifier(body.question, point.quote)
     ]
     variants = evidence.differences(body.question, {i+1: body.passages[i] for i in allowed},
                                     [(point.source, point.quote) for point in verified])
@@ -645,7 +650,8 @@ def organizer_status() -> dict[str, bool]:
 
 @app.post("/api/v1/organizer/{action}", dependencies=[Depends(local)])
 async def organizer_action(
-    action: Literal["list", "preview", "undo-preview", "batch-preview", "batch-undo-preview", "approve"],
+    action: Literal["list", "receipts", "preview", "undo-preview", "batch-preview", "batch-undo-preview",
+                    "approve", "recovery-preview", "resolve"],
     body: dict[str, object], x_approval: str = Header(default="", max_length=32),
 ) -> Response:
     if not organizer_status()["enabled"]:

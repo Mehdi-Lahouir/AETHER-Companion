@@ -28,13 +28,16 @@ async function organizerPrivacyTest(browser){
   await page.getByRole('button',{name:'Organize files'}).click();
   const dialog=page.getByRole('dialog',{name:'Organize files'});
   const code=dialog.getByLabel('Organizer code');
+  await dialog.getByText('Remove folder access in Docker').click();
+  await dialog.getByText(/Docker keeps the folder mounted/).waitFor();
+  await dialog.getByText('Remove folder access in Docker').click();
   for(const manual of [true,false]){
     assert.equal(await code.inputValue(),'');
     await code.fill('a'.repeat(32));
     await dialog.getByText('Connect',{exact:true}).click();
     await dialog.getByText('Preview move').click();
     await dialog.getByText('Approve move').waitFor();
-    if(manual) await dialog.getByText('Disconnect',{exact:true}).click();
+    if(manual) await dialog.getByText('Disconnect session',{exact:true}).click();
     else {
       await page.clock.setFixedTime(new Date('2026-03-01T10:06:00Z'));
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
@@ -392,6 +395,33 @@ async function localCommands(page) {
   const input=page.getByLabel('Message',{exact:true});
   await page.getByTitle('File shortcuts').click();
   await page.getByTitle('Close shortcuts').click();
+  const reportDialog=page.getByRole('dialog',{name:'Find files'});
+  const reportLabel='Open read-only folder report';
+  await submitLocal(page,'Show me duplicate files in Downloads',reportLabel);
+  await reportDialog.getByText(/Naming a folder gives no access/).waitFor();
+  await reportDialog.getByText('Try sample files').click();
+  await reportDialog.getByText(/Possible duplicate groups · 1/).waitFor();
+  await reportDialog.getByTitle('Close file finder').click();
+  await submitLocal(page,'Montre-moi les doublons dans Téléchargements',reportLabel);
+  await reportDialog.getByText(/replace the previous one/).waitFor();
+  assert.equal(await reportDialog.getByText(/Possible duplicate groups/).count(),0);
+  await reportDialog.locator('input[accept]').setInputFiles(['Budget.txt','budget.txt','large.txt'].map((name,i)=>({
+    name,mimeType:'text/plain',buffer:Buffer.from(['aaa','bbb','longer'][i])
+  })));
+  await reportDialog.getByText(/12 bytes selected. Possible duplicate groups · 1/).waitFor();
+  assert.equal(await reportDialog.getByLabel('Search method').inputValue(),'name');
+  await reportDialog.getByText('Review selection').click();
+  await reportDialog.getByTitle('Exclude file').first().click();
+  await reportDialog.getByText(/9 bytes selected. Possible duplicate groups · 0/).waitFor();
+  await reportDialog.getByText('Clear selection',{exact:true}).click();
+  assert.equal(await reportDialog.getByText(/Possible duplicate groups/).count(),0);
+  await reportDialog.locator('input[accept]').setInputFiles(['credentials.txt','picture.png'].map(name=>({
+    name,mimeType:'application/octet-stream',buffer:Buffer.from('test')
+  })));
+  await reportDialog.getByText(/1 skipped by privacy/).waitFor();
+  await reportDialog.getByText(/1 skipped for unsupported/).waitFor();
+  assert.doesNotMatch(await reportDialog.innerText(),/credentials|picture.png|budget.txt/i);
+  await reportDialog.getByTitle('Close file finder').click();
   for(const text of ['Move notes.txt to ../private','Rename notes.txt to notes.csv','/find '+ 'x'.repeat(301)]) {
     await input.fill(text);
     await input.press('Enter');
@@ -402,6 +432,13 @@ async function localCommands(page) {
   await page.getByText('Use chat',{exact:true}).click();
   assert.equal(await input.inputValue(),'/chat Find my files about solar panels');
   assert.equal(await page.locator('.local-action').count(),0);
+  await submitLocal(page,'AETHER, organize my Downloads folder.','Choose files for a read-only preview');
+  await page.getByText(/Choose files to preview grouping/).waitFor();
+  await page.getByTitle('Close file finder').click();
+  for(const phrase of ['Find the invoice for my bike repair','Retrouve la facture de mon vélo']){
+    await submitLocal(page,phrase,'Find files');
+    await page.getByTitle('Close file finder').click();
+  }
   await submitLocal(page,'Organize my files by year','Preview organization');
   const finder=page.getByRole('dialog',{name:'Find files'});
   await finder.getByText('Try sample files').click();
@@ -410,7 +447,11 @@ async function localCommands(page) {
   await finder.getByTitle('Close file finder').click();
   await submitLocal(page,'Could you please find my documents about solar panels','Find files');
   await finder.locator('.hit strong').getByText('cabin-plan.md').waitFor();
-  await finder.getByText('Clear access',{exact:true}).click();
+  await finder.getByLabel('Search method').selectOption('name');
+  await finder.getByTitle('Close file finder').click();
+  await submitLocal(page,'Find the invoice for my bike repair','Find files');
+  assert.equal(await finder.getByLabel('Search method').inputValue(),'name');
+  await finder.getByText('Clear selection',{exact:true}).click();
   await finder.getByTitle('Close file finder').click();
   const library=page.getByRole('dialog',{name:'Document library'});
   const list='**/api/v1/library',search=list+'/search',answer='**/api/v1/skills/file-search/answer';
@@ -437,6 +478,7 @@ async function organizeFiles(page,width) {
   await dialog.getByTitle('Close organizer').click();
   let approvals=0;
   const paths={src:'sample.txt',dst:'Notes/report.txt'};
+  let resolved=false;
   const moves=[{src:'sample.txt',dst:'Work/sample.txt'},{src:'list.csv',dst:'2025/list.csv'}];
   const files=[{name:'sample.txt',folder:'Notes',year:'2024'},{name:'list.csv',folder:'Spreadsheets',year:'2025'},
     {name:'skip.md',folder:'Notes',year:'2026'}];
@@ -446,10 +488,23 @@ async function organizeFiles(page,width) {
     const req=route.request(), action=req.url().split('/').pop();
     if(action==='status') return route.fulfill({json:{enabled:true}});
     assert.equal(req.headers()['x-approval'],code);
+    if(action==='recovery-preview') {
+      assert.deepEqual(req.postDataJSON(),{id:12});
+      return route.fulfill({json:{id:12,src:'prior.txt',dst:'Notes/prior.txt',ticket:'review',completed:true,undo:false}});
+    }
+    if(action==='resolve') {
+      assert.deepEqual(req.postDataJSON(),{ticket:'review'});
+      resolved=true;
+      return route.fulfill({json:{resolved:true}});
+    }
+    if(action==='receipts') return route.fulfill({json:{next:null,items:[
+      {batch:'group',moves:moves.map((m,i)=>({...m,id:i+2,status:'done',created:'2026-12-20'}))}
+    ]}});
     if(action==='list') return route.fulfill({json:{
       files:approvals===1?[]:approvals===3?files.slice(2):files,
       history:approvals===1?[{...paths,id:1,status:'done'}]:approvals===3?
-        moves.map((m,i)=>({...m,id:i+2,batch:'group',status:'done'})):[]
+        moves.map((m,i)=>({...m,id:i+2,batch:'group',status:'done'})):
+          resolved?[]:[{id:12,src:'prior.txt',dst:'Notes/prior.txt',status:'pending',sourceState:'Missing',targetState:'Matching metadata'}]
     }});
     if(action==='approve') {
       assert.deepEqual(req.postDataJSON(),{ticket:'ticket'+approvals});
@@ -475,7 +530,17 @@ async function organizeFiles(page,width) {
     await dialog.getByText('Connect',{exact:true}).click();
     if(text.includes('missing')) {
       await dialog.getByText(/No exact match/).waitFor();
+      await dialog.getByText('Unconfirmed moves').waitFor();
+      await dialog.getByText('To Notes/prior.txt · Matching metadata').waitFor();
       assert.equal(await dialog.getByText('Preview move').count(),0);
+      await dialog.getByText('Review recovery #12').click();
+      await dialog.getByText('Cancel').click();
+      assert.equal(resolved,false);
+      await dialog.getByText('Review recovery #12').click();
+      await dialog.getByText('Confirm journal update').click();
+      await dialog.getByText('Journal updated. No files moved.').waitFor();
+      assert.equal(approvals,0);
+      assert.equal(await dialog.getByText('Unconfirmed moves').count(),0);
     } else {
       await dialog.getByText(/Check the requested paths/).waitFor();
       const rename=text.startsWith('Rename');
@@ -506,6 +571,12 @@ async function organizeFiles(page,width) {
   assert.equal(approvals,2);
   await dialog.getByText('Preview 2 moves').click();
   await dialog.getByText('Approve 2 moves').click();
+  await dialog.getByText('Batch receipts',{exact:true}).click();
+  await dialog.locator('summary').filter({hasText:'2 recorded'}).click();
+  await dialog.getByText('Review remaining batch undo').click();
+  await dialog.getByText('Cancel').click();
+  assert.equal(approvals,3);
+  await dialog.getByText('Hide receipts').click();
   await dialog.getByText('Preview batch undo').click();
   await dialog.getByText('Approve 2 restores').click();
   await dialog.getByText('2 documents restored.').waitFor();
@@ -592,6 +663,10 @@ async function fileSearch(page) {
     await dialog.locator('input[webkitdirectory]').setInputFiles(dir,{timeout:25000});
   }
   await dialog.getByText(/4 selected/).waitFor();
+  await dialog.getByText(/2 skipped by privacy/).waitFor();
+  await dialog.getByText(/Folder report/).click();
+  await dialog.getByText(/Largest files first/).waitFor();
+  await dialog.getByText(/Folder report/).click();
   const query=dialog.getByLabel('File description');
   assert.equal(await query.inputValue(),'solar panels');
   for (const [q,name] of [['solar panels','notes.txt'],['cafe','report.docx'],['coral','ocean.pdf'],
@@ -668,8 +743,8 @@ async function fileSearch(page) {
   await dialog.getByText(/No supported answer/).waitFor();
   assert.equal(await dialog.locator('article').count(),0);
   await page.unroute(endpoint);
-  await dialog.getByRole('button',{name:'Clear access'}).click();
-  await dialog.getByText(/No folder connected/).waitFor();
+  await dialog.getByRole('button',{name:'Clear selection'}).click();
+  await dialog.getByText(/No files selected in this tab/).waitFor();
   assert.equal(await dialog.locator('.hit').count(),0);
   await dialog.getByText('Try sample files').click();
   await dialog.locator('.hit strong').getByText('cabin-plan.md').waitFor();
@@ -687,7 +762,7 @@ async function fileSearch(page) {
   })));
   await dialog.getByText('Organize preview').click();
   await dialog.getByText('0 proposed moves · 2 conflicts').waitFor();
-  await dialog.getByRole('button',{name:'Clear access'}).click();
+  await dialog.getByRole('button',{name:'Clear selection'}).click();
   await page.keyboard.press('Escape');
 }
 

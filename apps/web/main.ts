@@ -265,9 +265,10 @@ class Companion implements OnDestroy {
         case 'briefing': this.briefing.open(); break;
         case 'workspace': this.workspace.open(command.today,command.planner,command.review); break;
         case 'find': this.finder.find(command.query); break;
+        case 'report': this.finder.openReport(command.choose); break;
         case 'library': this.finder.library.open(command.query,command.ask); break;
         case 'research': this.finder.library.open(command.query,false,true); break;
-        case 'preview': this.finder.previewGroup(command.group); break;
+        case 'preview': this.finder.previewGroup(command.group,command.choose); break;
         case 'organizer': this.organizer.open(command.draft); break;
         case 'invalid': return;
       }

@@ -22,6 +22,7 @@
 **/aether-file-plan-*.json
 **/local-documents
 **/file-search-samples
+**/folder-report-samples
 **/file-search-evaluations
 **/knowledge-samples
 **/knowledge-index
@@ -30,6 +31,10 @@
 **/library-benchmarks
 **/document-answer-evaluations
 **/library-comparisons
+**/recovery-drills
+**/organizer-receipt-samples
+**/organizer-recovery-samples
+**/caretaker-pilot
 **/library-backups
 **/research-samples
 **/research-traces

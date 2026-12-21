@@ -1,8 +1,8 @@
-import {ChangeDetectorRef, Component, ElementRef, ViewChild, inject} from '@angular/core';
-import {DocumentFile, Match, Proposal, eligible, maxBytes, maxFiles, organize, rank, readDocument, rerank} from './documents';
+import {ChangeDetectorRef, Component, ElementRef, EventEmitter, Output, ViewChild, inject} from '@angular/core';
+import {DocumentFile, Match, Proposal, eligible, maxBytes, selectDocuments, organize, rank, readDocument, rerank} from './documents';
 import {Icon} from './visuals';
 import {DocumentLibrary} from './library';
-import {Evidence, askDocuments, passages} from './documents';
+import {Evidence, askDocuments, folderReport, passages} from './documents';
 
 @Component({
   selector:'file-finder',
@@ -13,28 +13,52 @@ import {Evidence, askDocuments, passages} from './documents';
       <div class="title">Find files<button class="icon" title="Close file finder" (click)="panel.close()"><ae-icon name="close"/></button></div>
       <p>Search a folder or individual documents. AETHER can only read your selection and cannot modify it.</p>
       @if (pendingGroup) { <p>Choose files to preview grouping by {{pendingGroup}}. No files will move.</p> }
+      @if (reportMode) {
+        <p>Choose files for a report using only names, paths and sizes in this tab. Naming a folder gives no access.</p>
+        @if (pendingReport && docs.length) { <p>Choose a new selection to replace the previous one, or close to keep it.</p> }
+      }
       <input #folder hidden type="file" webkitdirectory multiple (change)="choose(folder)">
       <input #files hidden type="file" multiple accept=".md,.txt,.csv,.pdf,.docx" (change)="choose(files)">
       <div class="actions">
         <button class="primary pick-folder" [disabled]="busy" (click)="folder.click()"><ae-icon name="folder"/>Choose folder</button>
         <button [disabled]="busy" (click)="files.click()">Choose files</button>
         <button [disabled]="busy" (click)="library.open()">Document library</button>
-        @if (docs.length) { <button (click)="clear()">Clear access</button> }
+        @if (docs.length) { <button (click)="clear()">Clear selection</button> }
         @else { <button (click)="demo()">Try sample files</button> }
       </div>
       <div class="selection">
         @if (docs.length) {
           <strong>{{sample?'Sample documents':root}} · {{docs.length}} selected</strong>
-          <small>Read only · Clear access or reload to forget the selection. Saved library snapshots are separate.</small>
+          <small>Closing keeps files in this tab. Clear selection or reload to release them. Saved library snapshots and Docker mounts stay in place.</small>
+          @if (!pendingReport) {
+          <details [open]="reportMode">
+            <summary>Folder report · selected files only</summary>
+            <p>{{report.bytes.toLocaleString()}} bytes selected. Possible duplicate groups · {{report.possible.length}}</p>
+            @if (report.possible.length) {
+              <small>Same name and size only. Contents may differ. Check the originals before deleting anything.</small>
+              @for (group of report.possible; track group; let i=$index) {
+                <strong>Group {{i+1}} · {{group[0].file.size.toLocaleString()}} bytes each</strong>
+                @for (doc of group; track doc) { <div>{{doc.path}}</div> }
+              }
+            }
+            <p>Largest files first</p>
+            @for (doc of report.rows; track doc) {
+              <div>{{doc.path}} · {{doc.file.size.toLocaleString()}} bytes</div>
+            }
+          </details>
+          }
           <details>
             <summary>Review selection</summary>
             @for (doc of docs; track doc) {
               <div><span>{{doc.path}}</span><button [disabled]="busy" title="Exclude file" class="icon" (click)="exclude(doc)"><ae-icon name="close"/></button></div>
             }
           </details>
-        } @else { <small>No folder connected. PDF, DOCX, Markdown, TXT and CSV are supported.</small> }
-        @if (skipped) { <small>{{skipped}} skipped by type, privacy filters or the 100-file limit.</small> }
+        } @else { <small>No files selected in this tab. PDF, DOCX, Markdown, TXT and CSV are supported.</small> }
+        @if (skipped.filtered) { <small>{{skipped.filtered}} skipped by privacy and path filters.</small> }
+        @if (skipped.unsupported) { <small>{{skipped.unsupported}} skipped for unsupported file types.</small> }
+        @if (skipped.unchecked) { <small>{{skipped.unchecked}} unchecked after the 100-file limit.</small> }
       </div>
+      @if (!pendingReport) {
       @if (docs.length) {
         <div class="switcher">
           <button [attr.aria-pressed]="!preview" (click)="preview=false">Find files</button>
@@ -45,7 +69,7 @@ import {Evidence, askDocuments, passages} from './documents';
         <div class="find-modes">
           <select aria-label="Group files by" [value]="group" (change)="group=$any($event.target).value;plan()">
             <option value="format">By document type</option>
-            <option value="year">By year modified</option>
+            <option value="year">By year modified (UTC)</option>
           </select>
           <button class="primary" (click)="download()">Export plan</button>
         </div>
@@ -89,6 +113,10 @@ import {Evidence, askDocuments, passages} from './documents';
         }
       </form>
       <div class="find-status" role="status">{{status}}</div>
+      @if (!sample && (hits.length || evidence.length)) {
+        <small>To file a document, select the original again in the connected organizer folder. Check the file before approving a move.</small>
+        <button type="button" (click)="panel.close();organizeOriginal.emit()">Open organizer separately</button>
+      }
       @for (point of evidence; track point; let i=$index) {
         <article class="hit">
           @if (point.conflict) { <small>Possible conflict · Compare the cited values</small> }
@@ -109,16 +137,32 @@ import {Evidence, askDocuments, passages} from './documents';
         </div>
       }
       }
+      }
     </dialog>
     <document-library #library/>`
 })
 export class FileFinder {
+  @Output() organizeOriginal=new EventEmitter<void>();
+  reportMode=false;
+  pendingReport=false;
+  report=folderReport([]);
+  private selection:DocumentFile[]=[];
+  get docs(){return this.selection;}
+  set docs(files:DocumentFile[]){
+    this.selection=files;
+    this.report=folderReport(files);
+  }
+  openReport(choose:boolean) {
+    this.open('');
+    this.method='name';
+    this.reportMode=true;
+    this.pendingReport=choose || !this.docs.length;
+  }
   @ViewChild(DocumentLibrary) library!:DocumentLibrary;
   pendingGroup?:'year'|'format';
   @ViewChild('panel') panel!: ElementRef<HTMLDialogElement>;
   @ViewChild('field') field!: ElementRef<HTMLInputElement>;
   change=inject(ChangeDetectorRef);
-  docs:DocumentFile[]=[];
   types=['pdf','docx','md','txt','csv'];
   hits:Match[]=[];
   evidence:Evidence[]=[];
@@ -130,7 +174,7 @@ export class FileFinder {
   type='';
   age='';
   status='';
-  skipped=0;
+  skipped=selectDocuments([]).skipped;
   sample=false;
   root='';
   controller?:AbortController;
@@ -154,14 +198,14 @@ export class FileFinder {
   }
   get busy() { return !!this.controller; }
   find(query:string) {
-    this.method='text';
+    if(this.method!=='name') this.method='text';
     this.type=this.age='';
     this.open(query);
     if(this.docs.length && query) void this.search();
   }
-  previewGroup(group:'year'|'format') {
+  previewGroup(group:'year'|'format',choose=false) {
     this.open('');
-    if(!this.docs.length) {this.pendingGroup=group;return;}
+    if(choose || !this.docs.length) {this.pendingGroup=group;return;}
     this.applyGroup(group);
   }
   private applyGroup(group?:'year'|'format') {
@@ -177,6 +221,7 @@ export class FileFinder {
   }
   reset() { this.hits=[]; this.evidence=[]; this.copied=undefined; this.status=''; }
   cancel() {
+    this.reportMode=this.pendingReport=false;
     this.pendingGroup=undefined;
     this.controller?.abort();
     this.controller=undefined;
@@ -184,7 +229,7 @@ export class FileFinder {
   }
   clear() {
     this.cancel();
-    this.docs=[]; this.root=''; this.skipped=0; this.query=''; this.sample=false;
+    this.docs=[]; this.root=''; this.skipped=selectDocuments([]).skipped; this.query=''; this.sample=false;
     this.type=''; this.age=''; this.method='text';
     this.semantic=false;
     this.preview=false; this.steps=[]; this.group='format';
@@ -197,20 +242,32 @@ export class FileFinder {
   }
   choose(input:HTMLInputElement) {
     if (!input.files?.length) return;
+    const report=this.reportMode;
     const group=this.pendingGroup;
     const query=this.sample?'':this.query;
+    const namesOnly=this.method==='name';
     this.clear(); this.query=query;
-    for(const file of input.files) {
-      const doc=eligible(file);
-      if(doc) this.docs.push(doc);
-      if(this.docs.length===maxFiles) break;
-    }
-    this.skipped=input.files.length-this.docs.length;
-    this.root=input.files[0].webkitRelativePath.split('/')[0] || 'Selected documents';
+    this.reportMode=report;
+    this.pendingReport=report;
+    if(namesOnly) this.method='name';
+    const {docs,skipped}=selectDocuments(input.files);
+    this.docs=docs;
+    this.skipped=skipped;
+    if(this.docs.length) this.pendingReport=false;
+    this.root=docs[0]?.file.webkitRelativePath.split('/')[0] || 'Selected documents';
     input.value='';
     this.applyGroup(group);
   }
   demo() {
+    if(this.reportMode) {
+      this.clear();
+      this.sample=this.reportMode=true;
+      this.method='name';
+      this.docs=['Draft','Archive'].map((folder,i)=>({
+        ...eligible(new File([i?'bravo':'alpha'],'notes.txt'))!,path:folder+'/notes.txt'
+      }));
+      return;
+    }
     const group=this.pendingGroup;
     this.clear();
     this.sample=true;

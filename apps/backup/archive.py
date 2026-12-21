@@ -24,7 +24,7 @@ MAGIC = b"AETHERBK\x01"
 # COPY skips generated columns. Revision 008 keeps the 007 archive layout.
 SCHEMA = "007_item_activity"
 DB_REVISION = "008_library_terms"
-LIMIT = 64 * 1024 * 1024
+LIMIT = 128 * 1024 * 1024
 TABLES = ("conversations", "messages", "memory_settings", "memories", "memory_versions",
           "library_documents", "library_passages", "projects", "work_items", "project_entries", "chat_projects")
 FIELDS = "id,created,root,src,dst,identity,status,reverse_of,batch"
@@ -81,30 +81,36 @@ def journal_rows():
             yield json.dumps(row).encode() + b"\n"
 
 
-def snapshot():
+def snapshot(*, measure=False):
     data = bytearray()
     sizes = {}
     counts = {}
+    total = 0
 
     def add(chunk):
-        if len(data) + len(chunk) > LIMIT:
-            raise Problem("Snapshot exceeds the 64 MiB limit. No archive written.")
-        data.extend(chunk)
+        nonlocal total
+        total += len(chunk)
+        if not measure:
+            if total > LIMIT:
+                raise Problem("Snapshot exceeds the 128 MiB limit. No archive written.")
+            data.extend(chunk)
 
     with psycopg.connect(DSN) as conn, conn.cursor() as cur:
         cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
         check_schema(conn)
         for table in TABLES:
-            start = len(data)
+            start = total
             with cur.copy(f"COPY public.{table} TO STDOUT") as stream:
                 for chunk in stream:
                     add(chunk)
-            sizes[table] = len(data) - start
+            sizes[table] = total - start
             counts[table] = cur.rowcount
-    start = len(data)
+    start = total
     for row in journal_rows():
         add(row)
-    sizes["journal"] = len(data) - start
+    if measure:
+        return total
+    sizes["journal"] = total - start
     counts["journal"] = data.count(b"\n", start)
     meta = {"created": datetime.now(UTC).isoformat(), "schema": SCHEMA, "sizes": sizes, "counts": counts}
     return json.dumps(meta).encode() + b"\n" + data
@@ -150,8 +156,9 @@ def write_exclusive(path, data):
 
 def create(path, secret):
     payload = snapshot()
-    meta, _ = decode(payload)
+    meta = decode(payload)[0]
     encrypted = seal(payload, secret)
+    del payload
     write_exclusive(path, encrypted)
     if path.read_bytes() != encrypted:
         raise Problem("Read-back failed. Preserve previous backups.")
@@ -187,7 +194,9 @@ def restore(meta, parts):
             cur.execute("DELETE FROM memory_settings")
             for table in TABLES:
                 with cur.copy(f"COPY public.{table} FROM STDIN") as stream:
-                    stream.write(parts[table])
+                    section = memoryview(parts[table])
+                    for start in range(0, len(section), 1024 * 1024):
+                        stream.write(section[start:start+1024 * 1024])
                 if cur.rowcount != meta["counts"][table]:
                     raise Problem("Restored row count mismatch.")
             cur.execute("SELECT setval(pg_get_serial_sequence('messages','id'),"
@@ -204,10 +213,18 @@ def restore(meta, parts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["create", "verify", "restore"])
-    parser.add_argument("name", help="Simple filename ending in .aetherbak")
+    parser.add_argument("action", choices=["size", "create", "verify", "restore"])
+    parser.add_argument("name", nargs="?", help="Simple filename ending in .aetherbak")
     args = parser.parse_args()
-    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.aetherbak", args.name):
+    if args.action == "size":
+        if args.name:
+            raise Problem("Size takes no filename.")
+        size = snapshot(measure=True)
+        print(f"Serialized data {size:,} bytes ({size/2**20:.2f} MiB). Limit {LIMIT/2**20:.0f} MiB.")
+        if size > LIMIT:
+            raise Problem("Over the backup limit. No archive written.")
+        return
+    if not args.name or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,80}\.aetherbak", args.name):
         raise Problem("Use a simple filename such as daily-01.aetherbak.")
     if not sys.stdin.isatty():
         raise Problem("Use an interactive terminal so the passphrase stays hidden.")
