@@ -1,4 +1,9 @@
 """Shared request limits and privacy defaults for AETHER HTTP services."""
+import base64
+import secrets
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
 from fastapi import HTTPException, Request
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.responses import JSONResponse
@@ -11,6 +16,18 @@ CSP = (
     "font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; "
     "base-uri 'none'; frame-ancestors 'none'; form-action 'none'; object-src 'none'"
 )
+
+
+def access_key(mode: str, directory: Path = Path("/run/aether")) -> bytes | None:
+    if mode == "off":
+        return None
+    if mode != "password":
+        raise RuntimeError("AETHER_ACCESS must be off or password.")
+    password = secrets.token_urlsafe(24)
+    with NamedTemporaryFile(dir=directory, delete=False) as handle:
+        handle.write((password + "\n").encode())
+    Path(handle.name).replace(directory / "password")
+    return base64.b64encode(f"aether:{password}".encode())
 
 
 async def validation_error(request: Request, exc: Exception) -> JSONResponse:
@@ -32,9 +49,10 @@ def browser_allowed(scope: Scope, headers: Headers) -> bool:
 
 
 class HttpPolicy:
-    def __init__(self, app: ASGIApp, *, organizer: bool = False):
+    def __init__(self, app: ASGIApp, *, organizer: bool = False, key: bytes | None = None):
         self.app = app
         self.organizer = organizer
+        self.key = key
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -53,7 +71,7 @@ class HttpPolicy:
                 out["Cross-Origin-Resource-Policy"] = "same-origin"
                 out["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
                 out["Content-Security-Policy"] = CSP
-                if api:
+                if api or self.key is not None:
                     out["Cache-Control"] = "no-store"
             await send(message)
 
@@ -63,6 +81,14 @@ class HttpPolicy:
         if api and not browser_allowed(scope, headers):
             await reject(403, "Use the local AETHER app.")
             return
+        if self.key is not None and not (scope["method"] == "GET" and path == "/api/health"):
+            values = headers.getlist("authorization")
+            scheme, _, value = values[0].partition(" ") if len(values) == 1 else ("", "", "")
+            if scheme.lower() != "basic" or not secrets.compare_digest(value.encode("latin-1"), self.key):
+                await JSONResponse({"detail": "Local password required."}, status_code=401,
+                                   headers={"WWW-Authenticate": 'Basic realm="AETHER"'})(
+                                       scope, receive, protected_send)
+                return
         if api and not self.organizer and path not in ("/api/status", "/api/health"):
             clients = headers.getlist("x-aether")
             if clients != ["local"]:

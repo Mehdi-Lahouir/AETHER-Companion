@@ -2,6 +2,8 @@
 
 ## Local request rules
 
+When [local password protection](../SECURITY.md#optional-local-password) is enabled, send HTTP Basic credentials on all requests except `GET /api/health`. Missing or incorrect credentials return 401 with a Basic challenge for the AETHER realm. Origin checks still apply. The `password_required` boolean in `GET /api/status` reports the active mode.
+
 Use `127.0.0.1` or `localhost` with the published port. Browser API requests must come from the same origin. The API rejects mismatched or opaque origins and cross-site or same-site cross-origin fetch metadata. Non-browser clients can omit browser metadata. Use exactly one `X-Aether: local` header except for health and status. This public header does not authenticate a user.
 
 Use `application/json` for JSON bodies. The chat limit is 4 MiB, organizer requests are limited to 64 KiB and other API requests to 1 MiB. Field-specific limits still apply. Oversized bodies return 413 and unsupported content types return 415. Validation failures return a generic 422 detail without submitted values. API responses use `Cache-Control: no-store`, including chat streams.

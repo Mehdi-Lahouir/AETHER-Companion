@@ -1,6 +1,23 @@
 # AETHER security and privacy
 
-AETHER is a local preview for one trusted user. The app has no user login. People and programs with access to the local API can read or change saved data. A person with Docker access can also read volumes and retrieve the organizer code. Keep the service on loopback. Public hosting, tunnels, shared computers and untrusted local applications fall outside this deployment model.
+AETHER is a local preview for one trusted user. By default, people and programs with local API access can read or change saved data without a password. Anyone with Docker access can read volumes and retrieve both the optional app password and organizer code. Keep the service on loopback. Public hosting, tunnels, shared computers and untrusted local applications fall outside this deployment model.
+
+## Optional local password
+
+Set `AETHER_ACCESS=password` in the repository’s local `.env`. This is a mode name. The app generates the actual password when it starts. Run these commands from the repository root in a private terminal.
+
+```sh
+docker compose up -d --build --wait
+docker compose exec -T app cat /run/aether/password
+```
+
+Open [AETHER](http://127.0.0.1:5781). Enter **aether** as the username and the printed value as the password. Keep terminal output out of screenshots and logs. **Data & privacy** reports whether the password is enabled when system status is available.
+
+The password covers the interface and API except `GET /api/health`. It lives in a temporary filesystem inside the app container and changes on each app process start. Run `docker compose restart app` to invalidate it, then retrieve the new value once the app is healthy. Browsers can remember earlier credentials. Close old tabs and open a fresh private window if the prompt does not reappear. Rotation cannot erase information already displayed or exported.
+
+The app uses [HTTP Basic authentication](https://www.rfc-editor.org/rfc/rfc7617) over local HTTP. The connection is unencrypted. This setting adds a shared password check and provides no separate accounts, data isolation or protection from someone who controls Docker. The organizer still requires its own approval code.
+
+To disable the password, set `AETHER_ACCESS=off` and run `docker compose up -d --wait`. Unknown values prevent startup. Run automated clients that assume password-free access in an isolated test project.
 
 ## Reporting a concern
 

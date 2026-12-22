@@ -41,7 +41,7 @@ async function dataPrivacyTest(browser,width){
     await enter();
     await panel.getByText(/Last successful restore.*2026/).waitFor();
     await panel.getByText('Manage snapshots').click();
-    await page.getByRole('dialog',{name:'Document library'}).getByText(/There is no login/).waitFor();
+    await page.getByRole('dialog',{name:'Document library'}).getByText(/Anyone with local API access/).waitFor();
     await page.getByTitle('Close library').click();
     await page.route(recovery,r=>r.fulfill({status:503}),{times:1});
     await enter();

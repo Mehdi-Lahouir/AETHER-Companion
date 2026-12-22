@@ -174,7 +174,7 @@ export const template = `
   <dialog #dataPanel class="data-panel" aria-label="Data and privacy">
     <div class="title">Data &amp; privacy<button class="icon" title="Close privacy" (click)="dataPanel.close()"><ae-icon name="close"/></button></div>
     @if (dataPanel.open) {
-      <p class="trust">Use AETHER on a trusted computer. There is no login. Anyone with local API access can read or change saved records. AETHER does not encrypt live data or JSON downloads.</p>
+      <p class="trust">{{status?.password_required===true ? 'Local password enabled.' : status?.password_required===false ? 'Local password off.' : 'Password status unavailable.'}} Use a trusted computer. Anyone with local API access can read or change saved records. AETHER does not encrypt live data or JSON downloads.</p>
       <section>
         <h3>This browser tab</h3>
         <p>{{current.temporary ? 'Temporary chat · Reload to discard messages.' : 'Local history · Completed chats are saved in Docker.'}} Drafts and finder selections clear on reload. Temporary chat still allows separate saves and file actions.</p>

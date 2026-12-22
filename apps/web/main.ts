@@ -43,6 +43,7 @@ type Route = {role:string;model:string;reason:string;fallback:boolean};
 type Specialist = {model:string;installed:boolean};
 type Message = { role: 'user' | 'assistant'; content: string; mode?: string; html?: string; notes?:string[]; fallback?:boolean; route?:Route };
 type Status = {
+  password_required?: boolean;
   model: string;
   state: 'ready' | 'missing' | 'offline';
   busy: boolean;

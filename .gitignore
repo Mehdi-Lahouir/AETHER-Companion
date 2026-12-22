@@ -8,6 +8,7 @@ private/
 *.pfx
 *.p12
 /secrets/
+/aether-password.txt
 backups/
 *.aetherbak
 *.aetherbak.partial

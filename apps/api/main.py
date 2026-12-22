@@ -22,7 +22,7 @@ import library
 import routing
 import workspace
 from history import Mode, load_context, local, recovery_router, router
-from http_policy import HttpPolicy, validation_error
+from http_policy import HttpPolicy, access_key, validation_error
 from memory import DIRECTIVE, embed, fold, recall
 from memory import router as memory_router
 from project_context import Selection
@@ -34,7 +34,8 @@ app.include_router(recovery_router)
 app.include_router(memory_router)
 app.include_router(library.router)
 app.include_router(workspace.router)
-app.add_middleware(HttpPolicy)
+password_key = access_key(os.getenv("AETHER_ACCESS", "off"))
+app.add_middleware(HttpPolicy, key=password_key)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 model = routing.DEFAULT
 runtime = "http://ollama:11434/api"
@@ -188,7 +189,7 @@ async def status() -> dict[str, object]:
     except (httpx.HTTPError, KeyError, ValueError, TypeError):
         pass
     return {
-        "model": model, "state": state, "loaded": loaded,
+        "model": model, "state": state, "loaded": loaded, "password_required": password_key is not None,
         "specialists": {
             key: {"model": tag, "installed": tag in names}
             for key, tag in (("coding", routing.CODER), ("reasoning", routing.ADVANCED))

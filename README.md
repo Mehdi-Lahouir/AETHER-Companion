@@ -7,7 +7,7 @@ AETHER runs in Docker with Ollama and PostgreSQL. You can start on a CPU without
 [Quick start](#quick-start) · [Try the demo](#compare-two-repair-quotes) · [User guide](docs/user-guide.md) · [Privacy](#privacy-and-file-access) · [Development](#development)
 
 > [!IMPORTANT]
-> **Early preview for one trusted user.** The local API has no login. Keep it on your own computer and avoid public tunnels. AETHER saves completed chats by default. Choose **Temporary chat** before your first message to skip history and memory for that conversation.
+> **Early preview for one trusted user.** The [local password](SECURITY.md#optional-local-password) is off by default. Keep AETHER on your own computer and avoid public tunnels. AETHER saves completed chats by default. Choose **Temporary chat** before your first message to skip history and memory for that conversation.
 
 ![AETHER chat in dark mode with the conversation sidebar, local model selector, and resource monitor](docs/companion.png)
 

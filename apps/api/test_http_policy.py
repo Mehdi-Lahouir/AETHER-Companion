@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 import history
 import main
 import service
-from http_policy import MIB
+from http_policy import MIB, HttpPolicy, access_key
 
 origin = "http://127.0.0.1:5781"
 client = TestClient(main.app, base_url=origin)
@@ -24,6 +24,37 @@ def test_recovery_status_is_local_and_uncached(monkeypatch):
         response = client.get(path, headers=local)
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == {"restored_at": stamp.isoformat() if stamp else None}
+
+
+def test_optional_password(tmp_path):
+    assert access_key("off", tmp_path) is None
+    with pytest.raises(RuntimeError):
+        access_key("typo", tmp_path)
+    key = access_key("password", tmp_path)
+    password_file = tmp_path / "password"
+    password = password_file.read_text().strip()
+    assert password_file.stat().st_mode & 0o777 == 0o600
+    protected = TestClient(HttpPolicy(main.app, key=key), base_url=origin)
+    assert protected.get("/api/health").status_code == 200
+    for path in ("/", "/app.js", "/openapi.json", "/api/status", "/api/v1/conversations"):
+        response = protected.get(path, headers=local)
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == 'Basic realm="AETHER"'
+        assert response.headers["cache-control"] == "no-store"
+        assert password not in response.text
+    assert protected.post("/api/chat", headers=local, json={}).status_code == 401
+    assert protected.get("/", auth=("aether", "wrong")).status_code == 401
+    auth = ("aether", password)
+    assert protected.get("/", auth=auth).status_code == 200
+    path = "/api/v1/organizer/status"
+    assert protected.get(path, auth=auth).status_code == 422
+    assert protected.get(path, auth=auth, headers=local).status_code == 200
+    assert protected.get(path, auth=auth, headers=local | {"Origin": "https://example.invalid"}).status_code == 403
+    duplicate = [("authorization", "Basic " + key.decode())] * 2
+    assert protected.get("/", headers=duplicate).status_code == 401
+    rotated = TestClient(HttpPolicy(main.app, key=access_key("password", tmp_path)), base_url=origin)
+    assert rotated.get("/", auth=auth).status_code == 401
+    assert rotated.get("/", auth=("aether", password_file.read_text().strip())).status_code == 200
 
 
 def test_browser_policy():

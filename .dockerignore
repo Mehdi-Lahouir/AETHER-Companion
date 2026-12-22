@@ -4,6 +4,7 @@
 !native
 !native/**
 **/private
+**/aether-password.txt
 **/backups
 **/*.aetherbak
 **/*.aetherbak.partial

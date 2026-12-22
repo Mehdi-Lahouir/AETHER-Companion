@@ -168,7 +168,7 @@ Try “Je préfère les réponses courtes”, “J’ai terminé le rapport” o
 
 **Data & privacy → Recovery on this installation** shows the last successful import into the current database, when recorded. [Check the restored data](backup.md#inspect-the-restored-app-and-switch-back) before relying on it.
 
-Open **Data & privacy** in the sidebar or under **System status** to check the current chat mode, clear the finder selection and manage saved data. The panel shows counts without listing filenames. It also explains which copies remain after deletion. Use this preview on a trusted computer. There is no user login.
+Open **Data & privacy** in the sidebar or under **System status** to check password protection and chat mode, clear the finder selection and manage saved data. The panel shows counts without listing filenames. It also explains which copies remain after deletion.
 
 | Data | Where it goes |
 | --- | --- |
@@ -186,6 +186,6 @@ Open **Data & privacy** in the sidebar or under **System status** to check the c
 
 Only the app publishes a host port, bound to `127.0.0.1:5781`. Ollama and the Governor run on an internal Docker network. The app has network connectivity. The interface disables embedded HTML, active links and external images in replies.
 
-> **Use on a trusted, single-user computer.** The local API has no user authentication. Keep the port private and avoid public tunnels. Check answers before relying on them.
+> **Use on a trusted, single-user computer.** The [local password](../SECURITY.md#optional-local-password) is optional and disabled by default. Keep the port private and avoid public tunnels. Check answers before relying on them.
 
 See [Security and privacy](../SECURITY.md) for the trust boundaries, browser safeguards and private reporting guidance. The organizer clears its browser session after five minutes idle. Choose **Disconnect session** to clear it immediately. Removing Docker folder access is a [separate step](organizer.md#access-and-disconnection).
